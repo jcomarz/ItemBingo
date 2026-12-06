@@ -306,8 +306,8 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.41';
-var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray'];
+var APP_VERSION='v2.42';
+var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
 function gid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
@@ -358,7 +358,7 @@ var DEFAULT_PROMPT='Turn this photo into a clean e-commerce product photo of the
 '- Clothing (shirts, tees, hoodies, jackets, sweaters, pants, jeans, shorts, dresses): show it laid perfectly flat, front-facing, neatly smoothed out in its natural garment shape, sleeves/legs straight and symmetrical, like a flat-lay on an online store product page.\n'+
 '- Shoes: clean side profile of a single shoe (or the pair if both are visible). Bags, toys, gadgets and other objects: straight-on 3/4 product angle.\n'+
 '- Square 1:1 framing with generous white margin around the item. No text, watermark or props.';
-var S={people:{},categories:{},items:{},sightings:{},places:{},cards:{},meta:{},stamps:{},folders:{},refs:{},tray:{}};
+var S={people:{},categories:{},items:{},sightings:{},places:{},cards:{},meta:{},stamps:{},folders:{},refs:{},tray:{},cases:{}};
 var ST_KEY='ib_state';
 function ld(){
   try{var d=JSON.parse(localStorage.getItem(ST_KEY)||'null');if(d)COLLS.forEach(function(c){if(d[c])S[c]=d[c];});S._ts=d&&d._ts||0;}catch(e){console.warn('ld',e);}
@@ -627,7 +627,7 @@ function exportBackup(withImages){
     next(0);
   }).catch(function(e){alert(e.message);});
 }
-function usedImageKeys(){var u={};vals(S.items).forEach(function(it){if(it.img)u[it.img]=1;if(it.orig)u[it.orig]=1;if(it.mockImg)u[it.mockImg]=1;(it.imgs||[]).forEach(function(k){u[k]=1;});});vals(S.sightings).forEach(function(s){if(s.photo)u[s.photo]=1;});vals(S.refs||{}).forEach(function(r){(r.imgs||[]).forEach(function(k){u[k]=1;});if(r.mockImg)u[r.mockImg]=1;if(r.cover)u[r.cover]=1;});vals(S.tray||{}).forEach(function(t){var d=t.draft||t;[d.img,d.orig,d.mockImg].concat(d.imgs||[]).forEach(function(k){if(k)u[k]=1;});});return Object.keys(u);}
+function usedImageKeys(){var u={};vals(S.items).forEach(function(it){if(it.img)u[it.img]=1;if(it.orig)u[it.orig]=1;if(it.mockImg)u[it.mockImg]=1;(it.imgs||[]).forEach(function(k){u[k]=1;});});vals(S.sightings).forEach(function(s){if(s.photo)u[s.photo]=1;});vals(S.refs||{}).forEach(function(r){(r.imgs||[]).forEach(function(k){u[k]=1;});if(r.mockImg)u[r.mockImg]=1;if(r.cover)u[r.cover]=1;});vals(S.tray||{}).forEach(function(t){var d=t.draft||t;[d.img,d.orig,d.mockImg].concat(d.imgs||[]).forEach(function(k){if(k)u[k]=1;});});vals(S.cases||{}).forEach(function(c){(c.photos||[]).concat((c.opts||[]).map(function(o){return o.img;})).forEach(function(k){if(k)u[k]=1;});});vals(S.items).forEach(function(it){(it.considered||[]).forEach(function(c){if(c.img)u[c.img]=1;});});return Object.keys(u);}
 function downloadBlob(blob,fn,big){
   // small files: data: URL (most reliable on Android); big zips: object URL (data: URLs that size choke the browser)
   if(!big&&/Android/i.test(navigator.userAgent)){var r=new FileReader();r.onloadend=function(){var a=document.createElement('a');a.href=r.result;a.download=fn;document.body.appendChild(a);a.click();a.remove();};r.readAsDataURL(blob);}
@@ -1206,12 +1206,12 @@ function cycleMe(){var ps=peopleList();var i=ps.findIndex(function(p){return p.i
 // ════════════ ITEMS TAB ════════════
 function viewItems(){
   var idx=sightIndex().by;
-  var h=dayBtnHTML()+'<div class="row" style="margin-bottom:8px"><input class="m-in" placeholder="Search items…" value="'+esc(L.search)+'" oninput="L.search=this.value;svL();debounce(\'srch\',renderItemsGrid,200)" style="flex:1">'+
+  var h=dayBtnHTML()+caseBtnHTML()+'<div class="row" style="margin-bottom:8px"><input class="m-in" placeholder="Search items…" value="'+esc(L.search)+'" oninput="L.search=this.value;svL();debounce(\'srch\',renderItemsGrid,200)" style="flex:1">'+
     '<select class="m-in" style="width:auto;padding:9px 6px;font-size:13px" onchange="L.sort=this.value;svL();render()">'+
     [['recent','Recent'],['most','Most spotted'],['name','A–Z'],['spotted','Spotted only'],['never','Not spotted']].map(function(o){return'<option value="'+o[0]+'"'+(L.sort===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>'+
     '<button class="icon-btn" title="Sticker view" onclick="L.sticker=!L.sticker;svL();render()">'+(L.sticker?'🏷️':'🖼️')+'</button>'+
     '<button class="icon-btn" title="Select several" onclick="selToggle()">'+(SEL?'✖️':'☑️')+'</button>'+
-    '<button class="icon-btn" title="Day view — today\'s sightings" onclick="openDay()">📅</button>'+    '<button class="icon-btn" title="Tray — back-log a batch" onclick="openTray()">📥</button>'+
+    '<button class="icon-btn" title="Day view — today\'s sightings" onclick="openDay()">📅</button>'+'<button class="icon-btn" title="Figuring it out — cases" onclick="openCases()">🕵️</button>'+    '<button class="icon-btn" title="Tray — back-log a batch" onclick="openTray()">📥</button>'+
     '<button class="icon-btn" title="Logging session" onclick="openSession()">📌</button></div>';
   var ff=L.folderFilter||'all';if(ff!=='all'&&ff!=='none'&&ff!=='mystery'&&!S.folders[ff])ff=L.folderFilter='all';
   var nMys=vals(S.items).filter(function(i){return i.mystery;}).length;
@@ -1271,7 +1271,7 @@ function selTap(id){if(SEL[id])delete SEL[id];else SEL[id]=1;render();}
 function selIds(){return Object.keys(SEL||{}).filter(function(id){return S.items[id];});}
 function selBarHTML(){var n=selIds().length;
   return'<div class="selbar"><b>'+n+' selected</b><button class="btn btn-g btn-sm" onclick="filteredItems().forEach(function(i){SEL[i.id]=1;});render()">All</button><div class="spacer"></div>'+
-  '<button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selFolder()">📁 Folder</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selToLib()">📚</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selMystery()">❓</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selCat()">🗂 Type</button><button class="btn btn-d btn-sm" '+(n?'':'disabled')+' onclick="selDelete()">🗑</button></div>';}
+  '<button class="btn btn-s btn-sm" '+(n>1?'':'disabled')+' onclick="selMerge()">🔀</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selFolder()">📁 Folder</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selToLib()">📚</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selMystery()">❓</button><button class="btn btn-s btn-sm" '+(n?'':'disabled')+' onclick="selCat()">🗂 Type</button><button class="btn btn-d btn-sm" '+(n?'':'disabled')+' onclick="selDelete()">🗑</button></div>';}
 function selFolder(){
   var ids=selIds();
   var h='<div class="mo-h"><h3>📁 Folders for '+ids.length+' item'+(ids.length>1?'s':'')+'</h3><button class="icon-btn" onclick="closeModal(1)">✕</button></div><div class="mo-b">';
@@ -1335,6 +1335,7 @@ function rItem(){
   h+=studioHTML();
   h+='<div class="m-lbl">Name <span class="r"><button class="chip'+(f.mystery?' on':'')+'" style="'+(f.mystery?'background:#7c3aed;border-color:#7c3aed;color:#fff':'')+'" onclick="_imCap();imToggleMystery()">❓ '+(f.mystery?'Needs ID':'Not sure what it is?')+'</button></span></div><input class="m-in" id="im-name" placeholder="What is it? e.g. Jordan 4 Bred" value="'+esc(f.name)+'">';
   if(isNew&&f.mystery)h+='<div class="hint" style="margin-top:4px">Saved under <b>❓ To identify</b> — name it with whatever you know, describe it in Notes, and pin it down later with 🔎.</div>';
+  if(isNew&&!IM.batch&&!IM.ctx&&!IM.draft)h+='<button class="btn btn-s btn-block" style="margin-top:6px;justify-content:flex-start" onclick="imToCase()">🕵️ Not sure yet? <span class="hint" style="margin-left:4px">Lens / StockX / AI, keep every option</span></button>';
   h+='<div class="m-lbl">Category</div><div class="chips" style="flex-wrap:wrap">'+catList().map(function(c){
     return'<button class="chip'+(f.cat===c.id?' on':'')+'" onclick="_imCap();IM.f.cat=\''+c.id+'\';rItem()">'+c.icon+' '+esc(c.name)+'</button>';}).join('')+
     '<button class="chip" onclick="_imCap();quickNewCat(function(id){IM.f.cat=id;rItem();})">＋ New</button></div>';
@@ -1375,7 +1376,7 @@ function rItem(){
   h+=linksEditHTML(f);
   if(IM.draft)h+='</div><div class="mo-f">'+(IM.trayId?'<button class="btn btn-d" onclick="if(confirm(\'Delete this draft?\')){trayRemove(IM.trayId);closeModal(1);openTray();}">🗑</button>':'')+'<button class="btn btn-s" onclick="closeModal(1);openTray()">Cancel</button><button class="btn btn-p" onclick="saveItem()">📥 Save to tray</button></div>';
   else h+='</div><div class="mo-f">'+(IM.batch?'<button class="btn btn-s" onclick="closeModal(1);batchNext(false)">Skip</button>':'<button class="btn btn-s" onclick="imClose()">Cancel</button>')+
-    (isNew&&!IM.batch&&!IM.ctx?'<button class="btn btn-s" title="Keep as a draft — assign date & place later in a batch" onclick="IM.draft=true;saveItem()">📥 Tray</button>':'')+
+    (isNew&&!IM.batch&&!IM.ctx?'<button class="btn btn-s" title="Not sure what it is — keep options until you are" onclick="imToCase()">🕵️</button><button class="btn btn-s" title="Keep as a draft — assign date & place later in a batch" onclick="IM.draft=true;saveItem()">📥 Tray</button>':'')+
     '<button class="btn btn-p" onclick="saveItem()">'+(isNew?(IM.batch?'Save & next':'Save item'):'Save')+'</button></div>';
   var keepScroll=$('mo-l1')&&$('mo-l1').querySelector('.mo-b');var st=keepScroll?keepScroll.scrollTop:0;
   openModal(h,1);
@@ -3145,7 +3146,9 @@ function refMatches(sel,catId,q,within){
 function _imgInUse(k,exceptId){if(!k)return false;
   return vals(S.items).some(function(i){return i.id!==exceptId&&(i.img===k||i.orig===k||i.mockImg===k||(i.imgs||[]).indexOf(k)>=0);})||
     vals(S.refs).some(function(r){return r.id!==exceptId&&r.cover===k;})||vals(S.sightings).some(function(s){return s.photo===k;})||
-    vals(S.tray||{}).some(function(t){if(t.id===exceptId)return false;var d=t.draft||t;return d.img===k||d.orig===k||d.mockImg===k||(d.imgs||[]).indexOf(k)>=0;});}
+    vals(S.tray||{}).some(function(t){if(t.id===exceptId)return false;var d=t.draft||t;return d.img===k||d.orig===k||d.mockImg===k||(d.imgs||[]).indexOf(k)>=0;})||
+    vals(S.cases||{}).some(function(c){return(c.photos||[]).indexOf(k)>=0||(c.opts||[]).some(function(o){return o.img===k;});})||
+    vals(S.items).some(function(i){return i.id!==exceptId&&(i.considered||[]).some(function(c){return c.img===k;});});}
 
 // ── one-time merge of old library entries (S.refs non-folders) into items ──
 function migrateLibrary(){
@@ -3381,6 +3384,10 @@ function rIV(){
   if(rows)h+='<div class="m-lbl">Details</div>'+rows;
   if(it.notes)h+='<div class="sec"><b>👀 Notes & tells</b><div style="font-size:13px;white-space:pre-wrap;margin-top:3px">'+esc(it.notes)+'</div></div>';
   h+=linksViewHTML(it);
+  h+=consideredHTML(it);
+  var oc=caseList(true).filter(function(c){return(c.opts||[]).some(function(o){return o.itemId===it.id;});});
+  h+='<div class="row" style="gap:6px;margin-top:10px">'+(oc.length?'<button class="btn btn-s btn-sm" style="flex:1" onclick="closeModal('+lv+');IV=null;openCase(\''+oc[0].id+'\')">🕵️ In a case ('+(oc[0].opts.length)+' options)</button>':'<button class="btn btn-s btn-sm" style="flex:1" onclick="itemToCase(\''+it.id+'\')">🕵️ Not sure? Compare options</button>')+
+    '<button class="btn btn-s btn-sm" style="flex:1" onclick="openMergePick(\''+it.id+'\','+(lv+1)+')">🔀 Merge others into this</button></div>';
   h+='</div>';
   var st=$('iv-b')?$('iv-b').scrollTop:0;openModal(h,lv);var b=$('iv-b');if(b)b.scrollTop=st;
 }
@@ -3546,6 +3553,7 @@ function trayMenu(id){
     (itemLinks(d).some(function(l){return linkSite(l.url)&&linkSite(l.url).id==='stockx';})?'<button class="btn btn-s btn-block" onclick="closeModal(2);toast(\'🖼 Looking…\');qaFetchPhoto(\''+id+'\',null,true)">🖼 '+(d.img?'Add':'Get')+' the StockX photo</button>':'')+
     (!d.img?'<button class="btn btn-s btn-block" onclick="closeModal(2);qaFindPhotoWeb(\''+esc(jsq(d.name||''))+'\')">🔎 Find a photo on Google Images</button>':'')+
     '<button class="btn btn-s btn-block" onclick="closeModal(2);bidFindOnStockx(\''+id+'\',\''+esc(jsq(d.name||''))+'\')">🔗 Find on StockX &amp; share it back here</button>'+
+    '<button class="btn btn-s btn-block" onclick="trayToCase(\''+id+'\')">🕵️ Not sure — open a case (keep several options)</button>'+
     '<button class="btn btn-s btn-block" onclick="closeModal(2);trayMatch(\''+id+'\')">🏷 '+(t.match&&S.items[t.match]?'Matched to '+esc(S.items[t.match].name)+' — change':'It\'s an item I already have (just log a sighting)')+'</button>'+
     (t.match?'<button class="btn btn-g btn-block" onclick="var x=clone(S.tray[\''+id+'\']);x.match=\'\';put(\'tray\',x);closeModal(2);rTray()">Unmatch (deploy as a new item)</button>':'')+
     '<button class="btn btn-d btn-block" onclick="closeModal(2);trayRemove(\''+id+'\');rTray()">Delete draft</button></div>';
@@ -4182,10 +4190,11 @@ function bidFindOnStockx(tid,q){
   toast('Find the right one → Share → Spotted. It\'ll attach to this draft.',5000);
   openLink('https://stockx.com/search?s='+encodeURIComponent((q||'').replace(/❓/g,'').trim()),'web');
 }
-function linkTargetActive(){var t=L.linkTarget;return t&&Date.now()-t.at<30*60e3&&S.tray[t.id]?t:null;}
+function linkTargetActive(){var t=L.linkTarget;return t&&Date.now()-t.at<30*60e3&&(t.kind==='case'?S.cases[t.id]&&S.cases[t.id].status!=='solved':S.tray[t.id])?t:null;}
 // called for an incoming shared link while a draft is waiting for one
 function shareLinkToDraft(raw){
   var tg=linkTargetActive();if(!tg)return false;
+  if(tg.kind==='case')return caseFromShare(tg.id,raw);
   var sp=linkShareParse(raw);if(!sp.url)return false;
   L.linkTarget=null;svL();
   var x=clone(S.tray[tg.id]),nm=sp.name||linkSlugName(sp.url)||'';
@@ -4641,22 +4650,26 @@ function rDay(){
     h+='<div class="row" style="gap:6px;margin-bottom:6px"><input class="m-in" id="dv-q" placeholder="Filter…" value="'+esc(DV.q)+'" style="flex:1;min-width:0;padding:8px 10px" oninput="DV.q=this.value;debounce(\'dvq\',function(){rDay();var e=$(\'dv-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}},250)">'+
       '<select class="m-in" style="width:auto;padding:8px 4px;font-size:12px" onchange="DV.sort=this.value;L.daySort=this.value;svL();rDay()">'+
       [['time','Newest first'],['place','By store'],['name','A–Z'],['cat','By category']].map(function(o){return'<option value="'+o[0]+'"'+(DV.sort===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></div>'+
-      '<div class="chips" style="margin-bottom:8px"><button class="chip'+(!DV.noNote?' on':'')+'" onclick="DV.noNote=false;rDay()">All</button><button class="chip'+(DV.noNote?' on':'')+'" onclick="DV.noNote=true;rDay()">✏️ Needs a note ('+noNote+')</button></div>';
+      '<div class="chips" style="margin-bottom:8px"><button class="chip'+(!DV.noNote?' on':'')+'" onclick="DV.noNote=false;rDay()">All</button><button class="chip'+(DV.noNote?' on':'')+'" onclick="DV.noNote=true;rDay()">✏️ Needs a note ('+noNote+')</button>'+
+      '<button class="chip'+(DV.sel?' on':'')+'" style="margin-left:auto" onclick="dvSelToggle()">☑️ '+(DV.sel?'Done':'Select')+'</button>'+(DV.sel?'<button class="chip" onclick="dvSelAll('+(dvSelIds().length<list.length?1:0)+')">'+(dvSelIds().length<list.length?'All':'None')+'</button>':'')+'</div>';
   }else h+='<div class="empty" style="padding:24px"><div class="big">📅</div>Nothing spotted '+(isToday?'today':'this day')+' yet.</div>';
   var lastHdr=null;
   list.forEach(function(s){
     var it=S.items[s.item],th=itemThumb(it),c=cat(it.cat),isNew=it.created&&_dvDay(it.created)===DV.date;
     var hdr=DV.sort==='place'?(placeName(s.place)||'No place'):DV.sort==='cat'?(c?c.icon+' '+c.name:'No category'):null;
     if(hdr!==null&&hdr!==lastHdr){h+='<div class="m-lbl" style="margin-top:10px">'+(DV.sort==='place'?'📍 ':'')+esc(hdr)+'</div>';lastHdr=hdr;}
-    h+='<div class="sec" style="padding:8px;margin-bottom:6px"><div class="row" style="gap:8px;align-items:flex-start">'+
-      '<div class="tray-img" style="width:52px;height:52px;flex-shrink:0" onclick="openItemView(\''+it.id+'\',{level:2})">'+(th?imgHTML(th):'<div class="thumb">'+(c?c.icon:'📦')+'</div>')+'</div>'+
+    var on=DV.sel&&DV.sel[s.id];
+    h+='<div class="sec" style="padding:8px;margin-bottom:6px'+(on?';outline:2px solid var(--ink)':'')+'"'+(DV.sel?' onclick="dvTap(\''+s.id+'\')"':'')+'><div class="row" style="gap:8px;align-items:flex-start'+(DV.sel?';pointer-events:none':'')+'">'+(DV.sel?'<span class="tray-chk" style="flex-shrink:0;margin-top:14px">'+(on?'✓':'')+'</span>':'')+
+      '<div class="tray-img" style="width:52px;height:52px;flex-shrink:0'+(DV.sel?';pointer-events:none':'')+'" onclick="openItemView(\''+it.id+'\',{level:2})">'+(th?imgHTML(th):'<div class="thumb">'+(c?c.icon:'📦')+'</div>')+'</div>'+
       '<div style="flex:1;min-width:0"><div class="row" style="gap:6px;align-items:center"><b style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px" onclick="openItemView(\''+it.id+'\',{level:2})">'+(isNew?'🆕 ':'')+esc(it.name)+'</b>'+
-        '<button class="icon-btn" title="Edit place, date, who" onclick="openSighting(\''+s.id+'\')">✏️</button></div>'+
+        (DV.sel?'':'<button class="icon-btn" title="Edit place, date, who" onclick="openSighting(\''+s.id+'\')">✏️</button>')+'</div>'+
       '<div class="hint" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+[s.place?'📍 '+esc(placeName(s.place)):'<span style="color:var(--bad,#c00)">📍 no place</span>',(s.by||[]).map(function(p){return pdot(p,1);}).join(''),_dvClock(s.created)].filter(Boolean).join(' · ')+'</div>'+
-      '<textarea class="m-in" rows="1" placeholder="Add a note…" style="margin-top:5px;padding:6px 8px;font-size:13px;min-height:32px;resize:none" data-sid="'+s.id+'" oninput="this.style.height=\'auto\';this.style.height=this.scrollHeight+\'px\';dvNote(this)" onblur="dvNoteNow(this)">'+esc(s.note||'')+'</textarea>'+
+      (DV.sel?(s.note?'<div class="hint">'+esc(s.note)+'</div>':''):'<textarea class="m-in" rows="1" placeholder="Add a note…" style="margin-top:5px;padding:6px 8px;font-size:13px;min-height:32px;resize:none" data-sid="'+s.id+'" oninput="this.style.height=\'auto\';this.style.height=this.scrollHeight+\'px\';dvNote(this)" onblur="dvNoteNow(this)">'+esc(s.note||'')+'</textarea>')+
       '</div></div></div>';
   });
-  h+='</div>';
+  var dcs=caseList(true).filter(function(c){return c.date===DV.date;});
+  if(dcs.length)h+='<button class="btn btn-g btn-block" style="margin-top:6px" onclick="openCases()">🕵️ '+dcs.length+' still being figured out from this day →</button>';
+  h+='</div>'+(DV.sel?dvSelBarHTML():'');
   var st=$('dv-b')?$('dv-b').scrollTop:0;openModal(h,1);var b=$('dv-b');if(b){b.scrollTop=st;b.querySelectorAll('textarea[data-sid]').forEach(function(t){if(t.value){t.style.height='auto';t.style.height=t.scrollHeight+'px';}});}
 }
 // notes save as you type (no redraw, so the keyboard stays put)
@@ -4665,6 +4678,327 @@ function dvNote(el){var id=el.getAttribute('data-sid');clearTimeout(DV_T[id]);DV
 function dvNoteNow(el){var id=el.getAttribute('data-sid'),s=S.sightings[id];clearTimeout(DV_T[id]);if(!s)return;var v=el.value;if((s.note||'')===v)return;var x=clone(s);x.note=v;put('sightings',x);
   var ok=el.parentNode&&el.parentNode.querySelector('.dv-ok');if(!ok){ok=document.createElement('span');ok.className='dv-ok hint';ok.style.cssText='font-size:11px;color:#16a34a';el.parentNode.appendChild(ok);}ok.textContent='✓ saved';setTimeout(function(){if(ok)ok.textContent='';},1500);}
 function dayBtnHTML(){var n=daySights(tod()).length;return n?'<button class="btn btn-s btn-block" style="margin-bottom:8px;justify-content:space-between;display:flex" onclick="openDay()"><span>📅 <b>Today</b> — '+n+' spotted</span><span class="hint">notes &amp; review →</span></button>':'';}
+
+
+// ════════════ 📅 DAY VIEW — select several sightings: move them to another date / place, or merge their items ════════════
+function dvSelToggle(){DV.sel=DV.sel?null:{};rDay();}
+function dvTap(id){if(!DV.sel)return;if(DV.sel[id])delete DV.sel[id];else DV.sel[id]=1;rDay();}
+function dvSelIds(){return Object.keys(DV&&DV.sel||{}).filter(function(id){return S.sightings[id];});}
+function dvSelAll(on){if(!DV.sel)DV.sel={};var vis=_dvVisible();if(on)vis.forEach(function(s){DV.sel[s.id]=1;});else DV.sel={};rDay();}
+function _dvVisible(){var q=(DV.q||'').trim().toLowerCase();return daySights(DV.date).filter(function(s){var it=S.items[s.item];if(DV.noNote&&(s.note||'').trim())return false;
+  return!q||(it.name+' '+(s.note||'')+' '+placeName(s.place)).toLowerCase().indexOf(q)>=0;});}
+function dvSelBarHTML(){var n=dvSelIds().length,dis=n?'':' disabled';
+  return'<div class="mo-f" style="flex-wrap:wrap;gap:6px"><b style="font-size:13px;flex-basis:100%">'+n+' selected</b>'+
+    '<button class="btn btn-p btn-sm"'+dis+' onclick="dvMoveDate()">📅 Move to…</button>'+
+    '<button class="btn btn-s btn-sm"'+dis+' onclick="dvSetPlace()">📍 Place</button>'+
+    '<button class="btn btn-s btn-sm"'+dis+' onclick="dvMerge()">🔀 Same item</button>'+
+    '<button class="btn btn-s btn-sm"'+dis+' onclick="dvToCase()">🕵️ Not sure</button></div>';}
+function dvMoveDate(){
+  var ids=dvSelIds();if(!ids.length)return;var t=tod(),y=_dvDay(Date.now()-864e5),def=DV.date===t?y:t;
+  var chip=function(d,l){return'<button class="chip" onclick="$(\'dvm-d\').value=\''+d+'\'">'+l+'</button>';};
+  var h='<div class="mo-h"><h3>📅 Move '+ids.length+' sighting'+(ids.length===1?'':'s')+'</h3><button class="icon-btn" onclick="closeModal(2)">✕</button></div><div class="mo-b">'+
+    '<div class="hint">From '+esc(fmtDate(DV.date))+' to:</div><input type="date" class="m-in" id="dvm-d" value="'+def+'" style="margin-top:6px">'+
+    '<div class="chips" style="margin-top:6px">'+chip(t,'Today')+chip(y,'Yesterday')+chip(_dvDay(Date.now()-2*864e5),'2 days ago')+'</div></div>'+
+    '<div class="mo-f"><button class="btn btn-s" onclick="closeModal(2)">Cancel</button><button class="btn btn-p" onclick="dvMoveDateGo($(\'dvm-d\').value)">Move</button></div>';
+  openModal(h,2);
+}
+function dvMoveDateGo(d){if(!d)return toast('Pick a date');var ids=dvSelIds();
+  ids.forEach(function(id){var x=clone(S.sightings[id]);x.date=d;put('sightings',x);});
+  closeModal(2);DV.sel=null;var from=DV.date;rDay();render();
+  toast('📅 Moved '+ids.length+' to '+(d===tod()?'today':fmtDate(d)),3500);
+  if(!daySights(from).length){DV.date=d;rDay();}
+}
+function dvSetPlace(){var ids=dvSelIds();openPlacePicker(function(pid){ids.forEach(function(id){var x=clone(S.sightings[id]);x.place=pid;put('sightings',x);});
+  if(pid){L.lastPlace=pid;svL();try{placeTouch(pid);}catch(e){}}DV.sel=null;rDay();toast('📍 '+ids.length+' → '+(placeName(pid)||'no place'));});}
+function _dvSelItems(){var u={};dvSelIds().forEach(function(id){var s=S.sightings[id];if(S.items[s.item])u[s.item]=1;});return Object.keys(u);}
+function dvMerge(){var its=_dvSelItems();
+  if(its.length<2){return openMergePick(its[0],2,function(){DV.sel=null;rDay();});}
+  openMergeChooser(its,2,function(){DV.sel=null;rDay();});}
+function dvToCase(){var its=_dvSelItems(),ss=dvSelIds().map(function(id){return S.sightings[id];});
+  var c=caseNew({date:DV.date,place:ss[0]&&ss[0].place||'',by:ss[0]&&ss[0].by,logSight:false});
+  its.forEach(function(iid){caseAddItemOpt(c,iid,true);});
+  var it0=S.items[its[0]];if(it0){var k=it0.orig||itemThumb(it0);if(k)c.photos.push(k);c.cat=it0.cat||c.cat;}
+  put('cases',c);DV.sel=null;DV=null;closeModal(1);openCase(c.id);}
+
+// ════════════ 🔀 MERGE ITEMS — candidates you logged while unsure collapse into the one it turned out to be ════════════
+// every sighting, bingo cell & stamp moves over; the losers' names/links/photos stay on the winner under "Was considered"
+function mergeItems(keepId,ids){
+  var keep=S.items[keepId];if(!keep)return 0;keep=clone(keep);var moved=0;keep.imgs=(keep.imgs||[]).slice();keep.considered=(keep.considered||[]).slice();
+  ids.forEach(function(id){
+    if(id===keepId||!S.items[id])return;var it=S.items[id];
+    itemSightings(id).forEach(function(s){var x=clone(s);x.item=keepId;put('sightings',x);moved++;});
+    vals(S.cards).forEach(function(c){var ch=false;(c.cells||[]).forEach(function(cell){if(cell.t==='item'&&cell.ref===id){cell.ref=keepId;ch=true;}});if(ch)put('cards',clone(c));});
+    vals(S.stamps).forEach(function(st){if(st.item===id){var x=clone(st);x.item=keepId;put('stamps',x);}});
+    vals(S.refs).forEach(function(g){if(g.coverFrom===id){var x=clone(g);x.coverFrom=keepId;put('refs',x);}});
+    vals(S.cases||{}).forEach(function(c){var ch=false;(c.opts||[]).forEach(function(o){if(o.itemId===id){o.itemId='';o.mergedTo=keepId;ch=true;}});if(c.solvedItem===id){c.solvedItem=keepId;ch=true;}if(ch)put('cases',clone(c));});
+    // your own photo of the thing (orig, or a photo with no product link) becomes an extra angle on the winner
+    var mine=it.orig||(itemLinks(it).some(function(l){var s=linkSite(l.url);return s&&(s.id==='stockx'||s.id==='goat');})?'':it.img);
+    [mine].concat(it.imgs||[]).forEach(function(k){if(k&&k!==keep.img&&k!==keep.orig&&keep.imgs.indexOf(k)<0)keep.imgs.push(k);});
+    (it.folders||[]).forEach(function(f){var a=keep.folders=keep.folders||[];if(a.indexOf(f)<0)a.push(f);});
+    if(!keep.parent&&it.parent)keep.parent=it.parent;if(!keep.cat&&it.cat)keep.cat=it.cat;
+    var tr=it.traits||{};keep.traits=keep.traits||{};Object.keys(tr).forEach(function(k){if(!(keep.traits[k]||[]).length&&(tr[k]||[]).length)keep.traits[k]=tr[k].slice();});
+    keep.considered.push({name:it.name||'',links:itemLinks(it),img:it.img||'',notes:it.notes||'',at:now()});
+    if(!keep.created||(it.created&&it.created<keep.created))keep.created=it.created||keep.created;
+    del('items',id);
+  });
+  put('items',keep);return moved;
+}
+// pick which of several items is the real one
+function openMergeChooser(ids,level,done){
+  level=level||1;ids=ids.filter(function(id){return S.items[id];});var idx=sightIndex().by;
+  var h='<div class="mo-h"><h3>🔀 Which one is it?</h3><button class="icon-btn" onclick="closeModal('+level+')">✕</button></div><div class="mo-b">'+
+    '<div class="hint" style="margin-bottom:8px">Tap the one it really is. The others\' sightings move onto it and they\'re removed — their names, links and photos are kept on it under <b>Was considered</b>.</div>';
+  window._MCH={ids:ids,level:level,done:done};
+  ids.forEach(function(id){var it=S.items[id],ss=idx[id]||[],th=itemThumb(it);
+    h+='<div class="li" onclick="mergeChooseGo(\''+id+'\')">'+(th?imgHTML(th,'thumb'):'<div class="thumb">📦</div>')+'<div class="grow"><div class="t">'+(it.mystery?'❓ ':'')+esc(it.name||'Untitled')+'</div><div class="s">'+ss.length+' sighting'+(ss.length===1?'':'s')+(ss.length?' · '+ss.slice(0,4).map(function(s){return fmtDate(s.date);}).join(', '):'')+'</div></div><span class="btn btn-p btn-sm">Keep</span></div>';});
+  h+='<button class="btn btn-s btn-block" style="margin-top:8px" onclick="mergeChooseOther()">It\'s something else in my library…</button>';
+  h+='</div>';openModal(h,level);
+}
+function mergeChooseGo(keep){var m=window._MCH;var others=m.ids.filter(function(i){return i!==keep;});
+  var n=others.reduce(function(a,id){return a+itemSightings(id).length;},0);
+  if(!confirm('Keep "'+S.items[keep].name+'" and fold '+others.length+' other item'+(others.length===1?'':'s')+' ('+n+' sighting'+(n===1?'':'s')+') into it?'))return;
+  var mv=mergeItems(keep,others);closeModal(m.level);render();toast('🔀 Merged — '+mv+' sighting'+(mv===1?'':'s')+' moved to '+S.items[keep].name,3500);if(m.done)m.done(keep);}
+function mergeChooseOther(){var m=window._MCH;openItemPicker(function(id){m.ids=m.ids.filter(function(i){return i!==id;}).concat([id]);mergeChooseGo(id);},{title:'Which item is it really?'});}
+// from an item's page: tick the candidates to fold into this one
+var MP=null;
+function openMergePick(keepId,level,done){MP={keep:keepId,level:level||2,sel:{},q:'',done:done};
+  vals(S.cases||{}).forEach(function(c){if(c.status==='solved')return;var has=(c.opts||[]).some(function(o){return o.itemId===keepId;});if(has)(c.opts||[]).forEach(function(o){if(o.itemId&&o.itemId!==keepId&&S.items[o.itemId])MP.sel[o.itemId]=1;});});
+  rMergePick();}
+function rMergePick(){
+  var keep=S.items[MP.keep];if(!keep)return closeModal(MP.level);var idx=sightIndex().by,q=MP.q.toLowerCase().trim();
+  var list=vals(S.items).filter(function(it){return it.id!==MP.keep&&(MP.sel[it.id]||!q||(it.name||'').toLowerCase().indexOf(q)>=0);});
+  var rank=function(it){return(MP.sel[it.id]?4e15:0)+(it.mystery?2e15:0)+(it.created||0);};
+  list.sort(function(a,b){return rank(b)-rank(a);});list=list.slice(0,80);
+  var n=Object.keys(MP.sel).filter(function(id){return S.items[id];}),ns=n.reduce(function(a,id){return a+(idx[id]||[]).length;},0);
+  var h='<div class="mo-h"><h3>🔀 Merge into “'+esc(keep.name)+'”</h3><button class="icon-btn" onclick="closeModal('+MP.level+');MP=null">✕</button></div><div class="mo-b" id="mp-b">'+
+    '<div class="hint" style="margin-bottom:6px">Tick the items that were really this one (guesses, ❓ mysteries, doubles). Their sightings move here.</div>'+
+    '<input class="m-in" id="mp-q" placeholder="Search…" value="'+esc(MP.q)+'" oninput="MP.q=this.value;debounce(\'mpq\',function(){rMergePick();var e=$(\'mp-q\');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length);}},250)">';
+  h+=list.map(function(it){var ss=idx[it.id]||[],th=itemThumb(it),on=MP.sel[it.id];
+    return'<div class="li" style="'+(on?'background:var(--paperGrid)':'')+'" onclick="if(MP.sel[\''+it.id+'\'])delete MP.sel[\''+it.id+'\'];else MP.sel[\''+it.id+'\']=1;rMergePick()"><span class="tray-chk" style="flex-shrink:0">'+(on?'✓':'')+'</span>'+(th?imgHTML(th,'thumb'):'<div class="thumb">📦</div>')+
+      '<div class="grow"><div class="t">'+(it.mystery?'❓ ':'')+esc(it.name||'Untitled')+'</div><div class="s">'+ss.length+'× '+ss.slice(0,3).map(function(s){return fmtDate(s.date);}).join(', ')+'</div></div></div>';}).join('');
+  h+='</div><div class="mo-f"><button class="btn btn-s" onclick="closeModal('+MP.level+');MP=null">Cancel</button><button class="btn btn-p" '+(n.length?'':'disabled')+' onclick="mergePickGo()">🔀 Merge '+n.length+(n.length?' ('+ns+' sighting'+(ns===1?'':'s')+')':'')+'</button></div>';
+  var st=$('mp-b')?$('mp-b').scrollTop:0;openModal(h,MP.level);var b=$('mp-b');if(b)b.scrollTop=st;
+}
+function mergePickGo(){var ids=Object.keys(MP.sel).filter(function(id){return S.items[id];});if(!ids.length)return;
+  if(!confirm('Fold '+ids.length+' item'+(ids.length===1?'':'s')+' into "'+S.items[MP.keep].name+'"? Their sightings move here and they\'re removed (names & links kept under Was considered).'))return;
+  var mv=mergeItems(MP.keep,ids),m=MP;closeModal(m.level);MP=null;render();toast('🔀 '+mv+' sighting'+(mv===1?'':'s')+' moved in',3000);if(m.done)m.done(m.keep);if(IV&&$('mo-l'+IV.level))rIV();}
+function selMerge(){var ids=selIds();if(ids.length<2)return toast('Tick 2 or more');openMergeChooser(ids,1,function(){SEL=null;render();});}
+function consideredHTML(it){var a=it.considered||[];if(!a.length)return'';
+  return'<details class="sec"><summary style="font-weight:700;font-size:13px">🕵️ Was considered ('+a.length+')</summary>'+a.map(function(c){var l=(c.links||[])[0];
+    return'<div class="row" style="gap:8px;padding:5px 0;align-items:center">'+(c.img?imgHTML(c.img,'thumb','style="width:40px;height:40px"'):'')+'<div style="flex:1;min-width:0;font-size:13px"><div>'+esc(c.name||'?')+'</div>'+(c.notes?'<div class="hint">'+esc(c.notes)+'</div>':'')+'</div>'+(l?'<button class="btn btn-g btn-sm" onclick="openLink(\''+esc(jsq(l.url))+'\')">🔗</button>':'')+'</div>';}).join('')+'</details>';}
+
+// ════════════ 🕵️ FIGURING IT OUT — a case: your photo(s) + every option you\'re weighing, until you land on it ════════════
+// S.cases[id] = {id,title,photos:[imgKey],note,cat,date,place,by,logSight,status:'open'|'solved',opts:[{id,name,link,img,note,itemId,out,src,conf}],sugg:[],solvedItem}
+var CS=null;
+function caseList(open){return vals(S.cases||{}).filter(function(c){return open==null?true:open?c.status!=='solved':c.status==='solved';}).sort(function(a,b){return(b.u||0)-(a.u||0);});}
+function caseNew(o){o=o||{};var sd=sessDefaults();
+  return{id:'cs_'+gid(),title:o.title||'',photos:(o.photos||[]).slice(),note:o.note||'',cat:o.cat||((catList().find(function(c){return _idKind(c.id)==='shoe';})||{}).id||''),
+    date:o.date||sd.date,place:o.place!=null?o.place:sd.place,by:o.by&&o.by.length?o.by.slice():sd.by,logSight:o.logSight!==false,status:'open',opts:[],sugg:[],created:now(),lat:o.lat,lng:o.lng};}
+function caseAddItemOpt(c,iid,quiet){var it=S.items[iid];if(!it||(c.opts||[]).some(function(o){return o.itemId===iid;}))return null;
+  var l=itemLinks(it)[0];var o={id:'o_'+gid(),name:it.name||'',link:l?l.url:'',img:'',note:'',itemId:iid,src:'item',created:now()};c.opts.push(o);return o;}
+function caseBtnHTML(){var n=caseList(true).length;return n?'<button class="btn btn-s btn-block" style="margin-bottom:8px;justify-content:space-between;display:flex" onclick="openCases()"><span>🕵️ <b>Figuring out</b> — '+n+' open</span><span class="hint">options &amp; clues →</span></button>':'';}
+function caseSnap(kind){pickPhoto(kind||'cam',function(d,meta){meta=meta||{};caseFromPhoto(d,meta);});}
+function caseFromPhoto(d,meta,extra){meta=meta||{};
+  return resizeData(d,1400,'jpeg',0.86).then(function(x){var c=caseNew({date:meta.date,lat:meta.lat,lng:meta.lng});c.photos=[imgSave(x)];if(extra)extra(c);put('cases',c);closeModal(1);openCase(c.id);return c;});}
+// 📷 Spot editor → "not sure yet": the photo, date & place move into a new case
+function imToCase(){
+  _imCap();var f=IM.f,fs=IM.first||{},src=IM.vers.find(function(x){return x.src;})||IM.vers[IM.cur]||IM.vers[0];
+  var go=function(k){var c=caseNew({title:f.name,cat:f.cat,date:fs.date,place:fs.place,by:fs.by,note:f.notes});if(k)c.photos.push(k);
+    itemLinks(f).forEach(function(l){c.opts.push({id:'o_'+gid(),name:f.name||linkSlugName(l.url)||'',link:l.url,img:'',note:'',src:'link',created:now()});});
+    put('cases',c);IM=null;closeModal(1);openCase(c.id);toast('🕵️ Case open — add every option you\'re weighing',3000);};
+  if(!src)return go('');if(src.k)return go(src.k);
+  resizeData(src.d,1400,'jpeg',0.86).then(function(x){go(imgSave(x));});
+}
+// 📥 tray draft → case (the draft's guess becomes the first option)
+function trayToCase(id){var t=S.tray[id];if(!t)return;var d=trayDraft(t),r=t.idRes;
+  var c=caseNew({title:d.name,cat:d.cat,date:t.date||tod(),place:'',lat:t.lat,lng:t.lng,note:d.notes});
+  if(d.orig)c.photos.push(d.orig);if(d.img&&d.img!==d.orig&&!itemLinks(d).length)c.photos.push(d.img);
+  var nm=(r&&r.name)||d.name,l=(r&&r.link)||(itemLinks(d)[0]||{}).url||'';
+  if(nm&&!/^untitled$/i.test(nm))c.opts.push({id:'o_'+gid(),name:nm.replace(/❓/g,'').trim(),link:l,img:d.img&&d.img!==d.orig&&itemLinks(d).length?d.img:'',note:'',src:r?'ai':'draft',conf:r?r.confidence:null,created:now()});
+  if(r&&r.alts)c.sugg=r.alts.slice(0,4);
+  if(t.match&&S.items[t.match])caseAddItemOpt(c,t.match);
+  put('cases',c);trayRemove(id,true);closeModal(2);closeModal(1);openCase(c.id);}
+// item page → "not sure this is right": a case with it as option #1
+function itemToCase(id){var it=S.items[id];if(!it)return;
+  var ex=caseList(true).find(function(c){return(c.opts||[]).some(function(o){return o.itemId===id;});});if(ex){closeModal(IV?IV.level:1);IV=null;return openCase(ex.id);}
+  var c=caseNew({title:it.name,cat:it.cat,logSight:false});var k=it.orig||it.img;if(k)c.photos.push(k);caseAddItemOpt(c,id);put('cases',c);
+  var lv=IV?IV.level:1;closeModal(lv);if(lv>1)closeModal(1);IV=null;openCase(c.id);}
+
+function openCases(){CS=null;var open=caseList(true),done=caseList(false).slice(0,25);
+  var h='<div class="mo-h"><h3>🕵️ Figuring out</h3><button class="icon-btn" onclick="closeModal(1);render()">✕</button></div><div class="mo-b">'+
+    '<div class="hint" style="margin-bottom:8px">Not sure what something is? Open a case: keep your photo, try Lens / StockX / AI, save every option it could be (with their sightings), and pick the winner when you\'re sure. Syncs across devices.</div>'+
+    '<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn btn-p" style="flex:1;padding:12px" onclick="caseSnap(\'cam\')">📷 New from camera</button><button class="btn btn-s" style="flex:1;padding:12px" onclick="caseSnap(\'gal\')">🖼 From photos</button></div>';
+  h+=open.length?open.map(caseRowHTML).join(''):'<div class="empty" style="padding:20px"><div class="big">🕵️</div>No open cases.</div>';
+  if(done.length)h+='<details style="margin-top:12px"><summary class="m-lbl">✓ Solved ('+done.length+')</summary>'+done.map(caseRowHTML).join('')+'</details>';
+  h+='</div>';openModal(h,1);}
+function caseRowHTML(c){var k=c.photos[0],live=(c.opts||[]).filter(function(o){return!o.out;}),win=c.solvedItem&&S.items[c.solvedItem];
+  return'<div class="li" onclick="'+(c.status==='solved'&&win?'closeModal(1);openItemView(\''+c.solvedItem+'\')':'openCase(\''+c.id+'\')')+'">'+(k?imgHTML(k,'thumb'):'<div class="thumb">🕵️</div>')+'<div class="grow"><div class="t">'+esc(c.status==='solved'&&win?'✓ '+win.name:c.title||'Unknown')+'</div>'+
+    '<div class="s">'+(c.status==='solved'?'Solved':live.length+' option'+(live.length===1?'':'s')+(c.opts.length>live.length?' · '+(c.opts.length-live.length)+' ruled out':''))+' · '+fmtDate(c.date)+(c.place?' · 📍 '+esc(placeName(c.place)):'')+'</div></div></div>';}
+
+function openCase(id){var c=S.cases&&S.cases[id];if(!c)return toast('That case is gone');CS={id:id,pi:0,q:''};rCase();}
+function _cs(){return CS&&S.cases[CS.id];}
+function _csCap(){var c=_cs();if(!c)return;var e,ch=false,x=clone(c);
+  if((e=$('cs-title'))&&e.value!==(c.title||'')){x.title=e.value;ch=true;}
+  if((e=$('cs-note'))&&e.value!==(c.note||'')){x.note=e.value;ch=true;}
+  if((e=$('cs-date'))&&e.value&&e.value!==c.date){x.date=e.value;ch=true;}
+  if((e=$('cs-q')))CS.q=e.value;
+  document.querySelectorAll('[data-onote]').forEach(function(t){var o=x.opts.find(function(o){return o.id===t.getAttribute('data-onote');});if(o&&(o.note||'')!==t.value){o.note=t.value;ch=true;}});
+  if(ch)put('cases',x);}
+function _csSet(fn){var c=_cs();if(!c)return;_csCap();c=clone(S.cases[CS.id]);fn(c);put('cases',c);rCase();}
+function caseClose(){_csCap();var t=L.linkTarget;if(t&&t.kind==='case'&&CS&&t.id===CS.id){L.linkTarget=null;svL();}closeModal(1);CS=null;render();}
+function caseTarget(){L.linkTarget={id:CS.id,kind:'case',at:Date.now()};svL();}
+function rCase(){
+  var c=_cs();if(!c){closeModal(1);CS=null;return;}
+  var idx=sightIndex().by,tg=linkTargetActive(),aimed=tg&&tg.kind==='case'&&tg.id===c.id;
+  var live=c.opts.filter(function(o){return!o.out;}),out=c.opts.filter(function(o){return o.out;});
+  var h='<div class="mo-h"><h3 style="flex:1;min-width:0">🕵️ <input class="m-in" id="cs-title" placeholder="What might it be?" value="'+esc(c.title||'')+'" style="display:inline-block;width:calc(100% - 30px);padding:6px 8px;font-size:15px" onblur="_csCap()"></h3><button class="icon-btn" title="Delete case" onclick="caseDelete()">🗑️</button><button class="icon-btn" onclick="caseClose()">✕</button></div><div class="mo-b" id="cs-b">';
+  if(c.status==='solved')h+='<div class="sec" style="border-color:#16a34a"><b>✓ Solved'+(S.items[c.solvedItem]?' — '+esc(S.items[c.solvedItem].name):'')+'</b> '+(S.items[c.solvedItem]?'<button class="btn btn-g btn-sm" onclick="caseClose();openItemView(\''+c.solvedItem+'\')">Open item →</button>':'')+'<button class="btn btn-g btn-sm" onclick="_csSet(function(c){c.status=\'open\';})">Reopen</button></div>';
+  // photos
+  h+='<div class="row" style="gap:6px;overflow-x:auto;padding-bottom:4px">'+c.photos.map(function(k,i){return'<div class="tray-img" style="width:'+(i===CS.pi?96:64)+'px;height:'+(i===CS.pi?96:64)+'px;flex-shrink:0;outline:'+(i===CS.pi?'2px solid var(--ink)':'none')+';position:relative" onclick="'+(i===CS.pi?'casePhotoFull()':'CS.pi='+i+';rCase()')+'">'+imgHTML(k)+'</div>';}).join('')+
+    '<button class="rt-add" onclick="_csCap();pickPhoto(\'cam\',function(d){caseAddPhoto(d);})">＋📷</button><button class="rt-add" onclick="_csCap();pickPhoto(\'gal\',function(d){caseAddPhoto(d);})">＋🖼</button></div>';
+  if(c.photos.length)h+='<div class="hint">Tap the big photo for full screen (Circle to Search). '+(c.photos.length>1?'<a onclick="caseDropPhoto()" style="text-decoration:underline">Remove this photo</a>':'')+'</div>';
+  // hunt
+  if(aimed)h+='<div class="sec" style="padding:7px 10px;border-color:#16a34a;margin-top:8px"><span style="font-size:13px">🎯 Links you share to Spotted now land here as options.</span> <button class="btn btn-g btn-sm" onclick="L.linkTarget=null;svL();rCase()">Stop</button></div>';
+  h+='<div class="m-lbl" style="margin-top:10px">🔍 Hunt</div><div class="row" style="gap:6px;flex-wrap:wrap">'+
+    '<button class="btn btn-s btn-sm" '+(c.photos.length?'':'disabled')+' onclick="caseLens()">🔍 Google Lens</button>'+
+    '<button class="btn btn-s btn-sm" onclick="casePaste()">📋 Paste link</button>'+
+    '<button class="btn btn-s btn-sm" '+(c.photos.length?'':'disabled')+' onclick="caseAI()" id="cs-ai">🤖 AI guess</button>'+
+    '<button class="btn btn-s btn-sm" onclick="caseAddLib()">🏷 From my items</button></div>'+
+    '<div class="row" style="gap:6px;margin-top:6px"><input class="m-in" id="cs-q" placeholder="Search StockX for…" value="'+esc(CS.q||c.title||'')+'" style="flex:1;min-width:0;padding:8px 10px" onkeydown="if(event.key===\'Enter\')caseStockx()">'+
+    '<button class="btn btn-s btn-sm" onclick="caseStockx()">🔎 StockX</button><button class="btn btn-g btn-sm" title="Add as an option by name" onclick="caseAddName()">＋</button></div>';
+  if((c.sugg||[]).length)h+='<div class="chips" style="flex-wrap:wrap;margin-top:4px"><span class="hint" style="align-self:center">AI also said:</span>'+c.sugg.map(function(s,i){return'<button class="chip" style="font-size:11px" onclick="caseSuggAdd('+i+')">＋ '+esc(s)+'</button>';}).join('')+'</div>';
+  // options
+  h+='<div class="m-lbl" style="margin-top:12px">🧩 Options <span class="r">'+live.length+'</span></div>';
+  if(!c.opts.length)h+='<div class="hint" style="padding:6px 0">Nothing yet — every Lens / StockX hit you share back, paste, or pick from your items shows up here.</div>';
+  var optHTML=function(o){var it=o.itemId&&S.items[o.itemId],ss=it?idx[it.id]||[]:[],th=o.img||(it?itemThumb(it):''),site=o.link&&linkSite(o.link);
+    return'<div class="sec" style="padding:8px;margin-bottom:6px;'+(o.out?'opacity:.5':'')+'"><div class="row" style="gap:8px;align-items:flex-start">'+
+      '<div class="tray-img" style="width:60px;height:60px;flex-shrink:0" onclick="'+(it?'openItemView(\''+it.id+'\',{level:2})':th?'refZoom(this.querySelector(\'img\'))':'')+'">'+(th?imgHTML(th):'<div class="thumb" style="width:100%;height:100%">'+(o.fetching?'⏳':'❔')+'</div>')+'</div>'+
+      '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:14px;'+(o.out?'text-decoration:line-through':'')+'" onclick="caseRename(\''+o.id+'\')">'+esc(o.name||'(no name)')+'</div>'+
+      '<div class="hint">'+[o.conf!=null&&o.src==='ai'?'🤖 '+Math.round(o.conf*100)+'%':'',it?'🏷 In your items · '+ss.length+'× '+ss.slice(0,3).map(function(s){return fmtDate(s.date);}).join(', '):'',o.mergedTo&&S.items[o.mergedTo]?'→ merged into '+esc(S.items[o.mergedTo].name):'',o.fetching?'getting photo…':''].filter(Boolean).join(' · ')+'</div>'+
+      '<textarea class="m-in" rows="1" data-onote="'+o.id+'" placeholder="Why / why not…" style="margin-top:4px;padding:5px 8px;font-size:12px;min-height:28px;resize:none" onblur="_csCap()">'+esc(o.note||'')+'</textarea>'+
+      '<div class="row" style="gap:4px;margin-top:5px;flex-wrap:wrap">'+
+        (o.link?'<button class="btn btn-g btn-sm" onclick="openLink(\''+esc(jsq(o.link))+'\')">'+'🔗 '+(site?esc(site.name):'Open')+'</button>':'')+
+        (o.link&&!o.img&&!it?'<button class="btn btn-g btn-sm" onclick="caseOptPhoto(\''+o.id+'\')">🖼 Photo</button>':'')+
+        (o.out?'<button class="btn btn-g btn-sm" onclick="caseOut(\''+o.id+'\',0)">↩ Back in</button><button class="btn btn-g btn-sm" onclick="caseOptDel(\''+o.id+'\')">🗑</button>':'<button class="btn btn-g btn-sm" onclick="caseOut(\''+o.id+'\',1)">👎 Not it</button>')+
+        (c.status!=='solved'&&!o.out?'<button class="btn btn-p btn-sm" style="margin-left:auto" onclick="caseSolve(\''+o.id+'\')">✓ This is it</button>':'')+
+      '</div></div></div></div>';};
+  h+=live.map(optHTML).join('');
+  if(out.length)h+='<details><summary class="hint" style="margin:4px 0">👎 Ruled out ('+out.length+')</summary>'+out.map(optHTML).join('')+'</details>';
+  // where & when, notes
+  h+='<div class="m-lbl" style="margin-top:12px">👀 The sighting</div><label class="toggle" style="padding:0"><input type="checkbox" '+(c.logSight?'checked':'')+' onchange="_csSet(function(c){c.logSight=!c.logSight;})"> Log a sighting when solved</label>';
+  if(c.logSight){h+='<input type="date" class="m-in" id="cs-date" value="'+esc(c.date)+'" style="margin-top:6px" onchange="_csCap()">'+
+    '<div class="m-lbl">Spotted by</div>'+whoChips(c.by,'CSBY','caseBy')+
+    '<div class="m-lbl">Where</div>'+placeChip(c.place,'_csCap();openPlacePicker(function(id){_csSet(function(c){c.place=id;});})','_csSet(function(c){c.place=\'\';})');}
+  h+='<div class="m-lbl">Category <span class="r hint">for a new item</span></div><div class="chips" style="flex-wrap:wrap">'+catList().map(function(k){return'<button class="chip'+(c.cat===k.id?' on':'')+'" onclick="_csSet(function(c){c.cat=\''+k.id+'\';})">'+k.icon+' '+esc(k.name)+'</button>';}).join('')+'</div>';
+  h+='<div class="m-lbl">Clues &amp; notes</div><textarea class="m-in" id="cs-note" placeholder="Logo on the heel, size tag says…, store guy said…" onblur="_csCap()">'+esc(c.note||'')+'</textarea>';
+  h+='</div><div class="mo-f"><button class="btn btn-s" onclick="caseClose();openCases()">All cases</button><button class="btn btn-p" onclick="caseClose()">💾 Save · come back later</button></div>';
+  window.CSBY=c.by.slice();
+  var st=$('cs-b')?$('cs-b').scrollTop:0;openModal(h,1);var b=$('cs-b');if(b)b.scrollTop=st;
+  b&&b.querySelectorAll('textarea[data-onote]').forEach(function(t){if(t.value){t.style.height='auto';t.style.height=t.scrollHeight+'px';}});
+}
+function caseBy(){var by=(window.CSBY||[]).slice();_csSet(function(c){c.by=by.length?by:[L.me];});}
+function caseAddPhoto(d){resizeData(d,1400,'jpeg',0.86).then(function(x){var k=imgSave(x);_csSet(function(c){c.photos.push(k);});CS.pi=_cs().photos.length-1;rCase();});}
+function caseDropPhoto(){if(!confirm('Remove this photo from the case?'))return;var i=CS.pi;_csSet(function(c){c.photos.splice(i,1);});CS.pi=0;rCase();}
+function caseDelete(){var c=_cs();if(!c)return;if(!confirm('Delete this case? (Items in your library aren\'t touched.)'))return;del('cases',c.id);caseClose();openCases();}
+function caseRename(oid){var c=_cs(),o=c&&c.opts.find(function(o){return o.id===oid;});if(!o)return;var n=prompt('Name',o.name||'');if(n==null)return;_csSet(function(c){c.opts.forEach(function(x){if(x.id===oid)x.name=n.trim();});});}
+function caseOut(oid,v){_csSet(function(c){c.opts.forEach(function(x){if(x.id===oid)x.out=v?1:0;});});}
+function caseOptDel(oid){_csSet(function(c){c.opts=c.opts.filter(function(x){return x.id!==oid;});});}
+function caseAddName(){var e=$('cs-q'),n=(e&&e.value||'').trim();if(!n)return toast('Type a name first');caseAddOpt(CS.id,{name:n,src:'manual'});}
+function caseSuggAdd(i){var c=_cs();var n=c.sugg[i];_csSet(function(c){c.sugg.splice(i,1);});caseAddOpt(CS.id,{name:n,src:'ai'});}
+function caseAddLib(){_csCap();var cid=CS.id;openItemPicker(function(iid){var c=clone(S.cases[cid]);if(!caseAddItemOpt(c,iid))return toast('Already an option');put('cases',c);rCase();},{title:'Could it be one of these?'});}
+// add an option (from a share, paste, AI or by name); a library double is linked to the item instead
+function caseAddOpt(cid,o){
+  var c=S.cases[cid];if(!c)return null;c=clone(c);
+  if(o.link&&c.opts.some(function(x){return x.link&&x.link.split('?')[0]===o.link.split('?')[0];})){toast('Already an option');return null;}
+  var opt={id:'o_'+gid(),name:o.name||'',link:o.link||'',img:o.img||'',note:o.note||'',src:o.src||'link',conf:o.conf!=null?o.conf:null,created:now()};
+  var dm=bidDup({name:opt.name,r:{link:opt.link}});
+  if(dm&&dm.sc>=0.95&&!c.opts.some(function(x){return x.itemId===dm.it.id;})){opt.itemId=dm.it.id;}
+  c.opts.push(opt);if(!c.title&&opt.name)c.title=opt.name;put('cases',c);
+  if(CS&&CS.id===cid&&$('cs-b'))rCase();
+  if(opt.link&&!opt.img&&!opt.itemId)caseOptPhoto(opt.id,cid);
+  return opt;
+}
+function caseOptPhoto(oid,cid){cid=cid||CS.id;var c=S.cases[cid],o=c&&c.opts.find(function(x){return x.id===oid;});if(!o||!o.link)return;
+  var mark=function(f){var cc=S.cases[cid];if(!cc)return;cc=clone(cc);cc.opts.forEach(function(x){if(x.id===oid)f(x);});put('cases',cc);if(CS&&CS.id===cid&&$('cs-b'))rCase();};
+  mark(function(x){x.fetching=1;});
+  stockxFetchImage(o.link,o.name).then(function(d){return tidyMaybe(d);}).then(function(d){return resizeData(d,800,'webp',0.88);})
+    .then(function(d){var k=imgSave(d);mark(function(x){x.img=k;x.fetching=0;});}).catch(function(){mark(function(x){x.fetching=0;});});}
+function casePaste(){_csCap();var cid=CS.id;
+  var use=function(t){var sp=linkShareParse(t||'');
+    if(!sp.url){var m=prompt('Paste the StockX link or share text');if(!m)return;sp=linkShareParse(m);if(!sp.url)return toast('No link in that');}
+    caseAddOpt(cid,{name:sp.name||linkSlugName(sp.url)||'',link:sp.url,src:'link'});toast('🔗 Added: '+(sp.name||linkSlugName(sp.url)),2500);};
+  if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(use).catch(function(){use('');});else use('');}
+function caseStockx(){_csCap();var q=(CS.q||'').replace(/❓/g,'').trim();caseTarget();
+  toast('Find it → Share → Spotted. Each one you share lands here as an option.',5000);
+  openLink('https://stockx.com/search'+(q?'?s='+encodeURIComponent(q):''),'web');}
+function _casePhotoData(cb){var c=_cs();var k=c&&c.photos[CS.pi]||c&&c.photos[0];if(!k)return toast('Add a photo first');imgGet(k,function(d){if(!d)return toast('Photo not on this device yet');cb(d,k);});}
+function caseLens(){_csCap();_casePhotoData(function(data){
+  fetch(data).then(function(r){return r.blob();}).then(function(b){
+    var f=new File([b],'spotted-case.jpg',{type:b.type||'image/jpeg'});
+    if(!(navigator.canShare&&navigator.canShare({files:[f]})))return casePhotoFull();
+    caseTarget();var word=lensWord();lensCopyWord();
+    toast('Pick Google Lens → “Add to your search” → tap “'+word+'” → a result → Share → Spotted. Do it again for each option.',7000);
+    var sh={files:[f]};if(word&&navigator.canShare({files:[f],text:word}))sh.text=word;navigator.share(sh).catch(function(){});});});}
+function casePhotoFull(){_csCap();_casePhotoData(function(data){caseTarget();lensCopyWord();
+  var ov=document.createElement('div');ov.id='cs-full';ov.style.cssText='position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center';
+  ov.innerHTML='<div style="position:absolute;top:0;left:0;right:0;padding:12px 14px;display:flex;align-items:center;gap:10px;color:#fff;font-size:13px;background:linear-gradient(#000c,#0000)"><span style="flex:1">Circle to Search → tap <b>'+esc(lensWord())+'</b> (copied) → a result → <b>Share → Spotted</b>. It lands in this case.</span><button style="background:#fff;color:#000;border:0;border-radius:8px;padding:6px 12px;font-weight:700" onclick="this.parentNode.parentNode.remove()">✕</button></div>';
+  var im=new Image();im.src=data;im.style.cssText='max-width:100%;max-height:100%;object-fit:contain';ov.appendChild(im);document.body.appendChild(ov);});}
+function caseAI(){_csCap();var cid=CS.id;var b=$('cs-ai');if(b){b.disabled=true;b.textContent='🤖 Thinking…';}
+  _casePhotoData(function(data){resizeData(data,1024,'jpeg',0.88).then(function(d){
+    if(visionKey())return wmIdentify(d);
+    var prov=idProvider();if(!prov)throw new Error('Add a Gemini key in Settings → AI first');
+    return new Promise(function(res,rej){(prov==='claude'?_claudeID:_geminiID)(BID_SYS,'Identify this 1 photo. Return exactly 1 object.',[d],function(e,txt){if(e)return rej(e);try{res(_bidParse(txt)[0]||{});}catch(x){rej(x);}});});
+  }).then(function(r){
+    if(!r||!r.name){toast('AI couldn\'t name it — try 🔍 Lens',3500);}
+    else{caseAddOpt(cid,{name:String(r.name).replace(/❓/g,'').trim(),link:r.link||'',src:'ai',conf:+r.confidence||0,note:r.why?String(r.why).slice(0,200):''});}
+    var c=S.cases[cid];if(c&&r&&(r.alts||[]).length){c=clone(c);var have=c.opts.map(function(o){return(o.name||'').toLowerCase();});c.sugg=(c.sugg||[]).concat(r.alts.filter(function(a){return a&&have.indexOf(String(a).toLowerCase())<0&&(c.sugg||[]).indexOf(a)<0;})).slice(0,6);put('cases',c);}
+    if(CS&&CS.id===cid&&$('cs-b'))rCase();
+  }).catch(function(e){toast('🤖 '+(e.message||e).toString().replace(/^KEYTYPE: /,'').slice(0,140),5000);if(CS&&CS.id===cid&&$('cs-b'))rCase();});});}
+// a shared link while a case is waiting → new option (the case stays the target so you can keep sharing candidates)
+function caseFromShare(cid,raw){var sp=linkShareParse(raw);if(!sp.url)return false;
+  L.linkTarget={id:cid,kind:'case',at:Date.now()};svL();
+  caseAddOpt(cid,{name:sp.name||linkSlugName(sp.url)||'',link:sp.url,src:'link'});
+  toast('🕵️ Added option: '+(sp.name||linkSlugName(sp.url)),3000);setTimeout(function(){openCase(cid);},300);return true;}
+
+// ✓ This is it
+function caseSolve(oid){_csCap();var c=_cs(),o=c.opts.find(function(x){return x.id===oid;});if(!o)return;
+  var win=o.itemId&&S.items[o.itemId],idx=sightIndex().by;
+  var others=c.opts.filter(function(x){return x.id!==oid&&x.itemId&&S.items[x.itemId]&&x.itemId!==o.itemId;});
+  window._CSV={oid:oid,merge:{}};others.forEach(function(x){window._CSV.merge[x.itemId]=1;});
+  var h='<div class="mo-h"><h3>✓ It\'s '+esc(o.name||'this one')+'</h3><button class="icon-btn" onclick="closeModal(2)">✕</button></div><div class="mo-b">';
+  h+='<div class="hint">'+(win?'Uses your existing item <b>'+esc(win.name)+'</b>.':'Makes a new item'+(o.link?' with its StockX photo; your photo stays as Original':' with your photo')+'.')+'</div>';
+  if(others.length){h+='<div class="m-lbl">Fold these other options into it</div><div class="hint">Their sightings move over and they\'re removed (names &amp; links kept under Was considered).</div>';
+    others.forEach(function(x){var it=S.items[x.itemId],ss=idx[it.id]||[];h+='<label class="row" style="gap:8px;padding:5px 0"><input type="checkbox" checked onchange="if(this.checked)_CSV.merge[\''+it.id+'\']=1;else delete _CSV.merge[\''+it.id+'\']">'+esc(it.name)+' <span class="hint">'+ss.length+'× '+ss.slice(0,3).map(function(s){return fmtDate(s.date);}).join(', ')+'</span></label>';});}
+  if(c.logSight)h+='<div class="hint" style="margin-top:8px">👀 Logs a sighting: '+esc(fmtDate(c.date))+(c.place?' · 📍 '+esc(placeName(c.place)):'')+'</div>';
+  h+='</div><div class="mo-f"><button class="btn btn-s" onclick="closeModal(2)">Cancel</button><button class="btn btn-p" onclick="caseSolveGo()">✓ Solve</button></div>';
+  openModal(h,2);}
+function caseSolveGo(){
+  var c=clone(_cs()),v=window._CSV,o=c.opts.find(function(x){return x.id===v.oid;});if(!o)return;
+  var sd=sessDefaults(),wid,fetchLink='',existing=!!(o.itemId&&S.items[o.itemId]);
+  if(existing){wid=o.itemId;var it=clone(S.items[wid]);it.imgs=(it.imgs||[]).slice();
+    var extra=c.logSight?c.photos.slice(1):c.photos.slice();extra.forEach(function(k){if(k&&k!==it.img&&k!==it.orig&&it.imgs.indexOf(k)<0)it.imgs.push(k);});
+    if(o.link&&!itemLinks(it).some(function(l){return l.url===o.link;})){var ls=itemLinks(it);ls.push({url:o.link});it.links=ls;delete it.link;}
+    if(c.note&&(it.notes||'').indexOf(c.note)<0)it.notes=(it.notes?it.notes+'\n':'')+c.note;
+    delete it.mystery;put('items',it);}
+  else{var ph=c.photos[0]||'';
+    var nit={id:'it_'+gid(),name:(o.name||c.title||'Untitled').trim(),cat:c.cat||'',notes:c.note||'',folders:sd.folders.slice(),parent:sd.parent||'',traits:{},
+      imgs:c.photos.slice(1),img:o.img||ph,orig:o.img?ph:'',links:o.link?[{url:o.link}]:[],created:now()};
+    put('items',nit);wid=nit.id;if(o.link&&!o.img)fetchLink=o.link;}
+  var mids=Object.keys(v.merge||{}).filter(function(id){return S.items[id]&&id!==wid;});
+  if(mids.length)mergeItems(wid,mids);
+  c=clone(S.cases[c.id]);o=c.opts.find(function(x){return x.id===v.oid;});
+  var w=clone(S.items[wid]);w.considered=(w.considered||[]).slice();
+  c.opts.forEach(function(x){if(x.id===o.id||x.mergedTo===wid||x.itemId===wid||(x.itemId&&S.items[x.itemId]))return;
+    w.considered.push({name:x.name||'',links:x.link?[{url:x.link}]:[],img:x.img||'',notes:x.note||'',at:now()});});
+  put('items',w);
+  if(c.logSight){var s=addSighting({item:wid,date:c.date,by:c.by,place:c.place,photo:existing?(c.photos[0]||''):''});if(c.place){L.lastPlace=c.place;L.lastPlaceDay=tod();svL();try{placeTouch(c.place);}catch(e){}}}
+  c.status='solved';c.solvedItem=wid;c.solvedAt=now();o.itemId=wid;put('cases',c);
+  var t=L.linkTarget;if(t&&t.kind==='case'&&t.id===c.id){L.linkTarget=null;svL();}
+  closeModal(2);closeModal(1);CS=null;render();openItemView(wid);
+  toast('✓ Solved — '+S.items[wid].name+(mids.length?' · merged '+mids.length:''),3500);
+  if(fetchLink)stockxFetchImage(fetchLink,o.name).then(function(d){return tidyMaybe(d);}).then(function(d){return resizeData(d,800,'webp',0.88);}).then(function(d){
+    var it=S.items[wid];if(!it)return;it=clone(it);if(!it.orig)it.orig=it.img;it.img=imgSave(d);put('items',it);if(IV&&IV.id===wid&&$('mo-l'+IV.level))rIV();render();}).catch(function(){});
+}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
