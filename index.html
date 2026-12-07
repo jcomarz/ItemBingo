@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.56';
+var APP_VERSION='v2.57';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases','hunts'];
 
 // ── utils ──
@@ -2249,6 +2249,8 @@ function openSettings(sec){
   // hunts
   var dom=huntDomains(),myS=L.myShops||[];
   h+='<div class="sec" id="sec-hunts"><h4>🎯 Hunts</h4><div class="hint">Shop directory: '+huntShops().length+' shops, '+Object.keys(dom).length+' with a catalog Spotted can read. Catalog reads go direct first, then through the CORS proxy set under 🔎 Identify'+(L.corsProxy?' (set ✓)':' — empty, so your frosty-boat worker is used')+'.</div>'+
+    '<div class="m-lbl">CORS proxy</div><div class="row" style="gap:6px"><input class="m-in" id="hp-proxy" style="flex:1;min-width:0" placeholder="'+esc(HUNT_PROXY_DEFAULT)+'" value="'+esc(L.corsProxy||'')+'" onchange="L.corsProxy=this.value.trim();delete L.proxyFmt;svL()"><button class="btn btn-s btn-sm" onclick="L.corsProxy=$(\'hp-proxy\').value.trim();delete L.proxyFmt;svL();huntProxyTest()">Test</button></div>'+
+    '<div class="hint" id="hp-res">Blank = your frosty-boat worker. Same setting as the picture-search proxy under 🔎 Identify.'+(L.proxyFmt?' Format in use: '+({q:'?url=',p:'?',raw:'/'})[L.proxyFmt]:'')+'</div>'+
     '<div class="row" style="margin-top:8px;align-items:center;gap:6px"><span class="hint" style="width:120px">FB Marketplace city</span><input class="m-in" style="flex:1" placeholder="dc" value="'+esc(L.fbCity||'dc')+'" onchange="L.fbCity=this.value.trim().toLowerCase()||\'dc\';svL()"></div>'+
     '<div class="m-lbl">My shops (this phone)</div>'+(myS.length?myS.map(function(x,i){return'<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1;font-size:13px">'+esc(x.n)+' <span class="hint">'+esc([x.w,x.ar,x.ship].filter(Boolean).join(' · '))+'</span></span><button class="btn btn-g btn-sm" onclick="L.myShops.splice('+i+',1);svL();openSettings(\'hunts\')">✕</button></div>';}).join(''):'<div class="hint">None yet.</div>')+
     '<button class="btn btn-s btn-sm" style="margin-top:6px" onclick="huntAddShop()">＋ Add a shop</button></div>';
@@ -2352,6 +2354,7 @@ function boot(){
     var cfg=fbCfg(),room=fbRoom();
     if(cfg&&room&&localStorage.getItem('ib_fb_room'))fbInit(cfg,room);
     checkSharedImage();
+    setTimeout(function(){if(!window._HUNT_SHARED&&L.huntFindDraft&&!document.querySelector('#mo-l3'))huntFindRestore();},1500);
   };
   // if localStorage was wiped, recover from the IndexedDB mirror
   if(!Object.keys(S.items).length&&!Object.keys(S.cards).length){
@@ -5609,21 +5612,30 @@ function huntSaveRow(url,price,shop){var h=clone(S.hunts[HV.id]);h.finds=h.finds
 function huntFindEdit(fid,pre){_hvCap();var h=S.hunts[HV.id],f=fid?(h.finds||[]).find(function(x){return x.id===fid;}):null;pre=pre||{};
   window._HF={id:fid||'',url:f?f.url:(pre.url||''),price:f?f.price:'',cond:f?f.cond:(h.cond||''),note:f?f.note:(pre.note||''),src:f?f.src:(pre.url?huntSrc(pre.url):'')};
   var F=window._HF;
-  var x='<div class="mo-h"><h3>📌 '+(fid?'Edit find':'Log a find')+'</h3><button class="icon-btn" onclick="closeModal(3)">✕</button></div><div class="mo-b">'+
+  var x='<div class="mo-h"><h3>📌 '+(fid?'Edit find':'Log a find')+'</h3><button class="icon-btn" onclick="huntFindClear();closeModal(3)">✕</button></div><div class="mo-b">'+
     '<div class="row" style="gap:6px"><input class="m-in" id="hf-url" placeholder="Listing link (long-press → Paste)" value="'+esc(F.url)+'" style="flex:1;min-width:0" oninput="var s=huntSrc(this.value);if(s)$(\'hf-src\').value=s"><button class="btn btn-s btn-sm" onclick="huntPasteUrl()">📋</button></div>'+
     '<div class="row" style="gap:6px;margin-top:6px"><input class="m-in" id="hf-price" inputmode="decimal" placeholder="Price $" value="'+esc(F.price||'')+'" style="width:100px"><select class="m-in" id="hf-cond" style="flex:1"><option value="">Condition?</option><option'+(F.cond==='new'?' selected':'')+' value="new">New</option><option'+(F.cond==='used'?' selected':'')+' value="used">Used</option></select></div>'+
     '<input class="m-in" id="hf-src" placeholder="Where (auto from link)" value="'+esc(F.src||'')+'" style="margin-top:6px">'+
     '<textarea class="m-in" id="hf-note" placeholder="Note — seller, size confirmed, pickup…" style="margin-top:6px">'+esc(F.note||'')+'</textarea></div>'+
-    '<div class="mo-f">'+(fid?'<button class="btn btn-s" style="color:var(--bad)" onclick="huntFindDel(\''+fid+'\')">🗑</button>':'')+'<button class="btn btn-s" onclick="closeModal(3)">Cancel</button><button class="btn btn-p" onclick="huntFindSave()">Save</button></div>';
-  openModal(x,3);setTimeout(function(){var e=$(pre.url?'hf-price':'hf-url');if(e)e.focus();},80);}
-function huntPasteUrl(){try{navigator.clipboard.readText().then(function(t){var sp=linkShareParse(t||'');if(!sp.url)return toast('Nothing to paste — long-press the box → Paste',3500);$('hf-url').value=sp.url;$('hf-src').value=huntSrc(sp.url);},function(){toast('Long-press the box → Paste',3000);});}catch(e){toast('Long-press the box → Paste',3000);}}
+    '<div class="mo-f">'+(fid?'<button class="btn btn-s" style="color:var(--bad)" onclick="huntFindDel(\''+fid+'\')">🗑</button>':'')+'<button class="btn btn-s" onclick="huntFindClear();closeModal(3)">Cancel</button><button class="btn btn-p" onclick="huntFindSave()">Save</button></div>';
+  openModal(x,3);
+  ['hf-url','hf-price','hf-cond','hf-src','hf-note'].forEach(function(k){var e=$(k);if(e){e.addEventListener('input',huntFindStash);e.addEventListener('change',huntFindStash);}});
+  if(pre.restore){['url','price','cond','src','note'].forEach(function(k){var e=$('hf-'+k);if(e&&pre.restore[k]!=null)e.value=pre.restore[k];});}
+  huntFindStash();setTimeout(function(){var e=$(pre.url?'hf-price':'hf-url');if(e&&!pre.restore)e.focus();},80);}
+// the half-filled find survives leaving Spotted (to copy a link) and even a reload
+function huntFindStash(){if(!HV||!window._HF)return;var v=function(k){var e=$('hf-'+k);return e?e.value:'';};
+  L.huntFindDraft={hid:HV.id,fid:window._HF.id||'',url:v('url'),price:v('price'),cond:v('cond'),src:v('src'),note:v('note'),at:Date.now()};svL();}
+function huntFindClear(){if(L.huntFindDraft){delete L.huntFindDraft;svL();}}
+function huntFindRestore(){var d=L.huntFindDraft;if(!d||Date.now()-d.at>6*36e5||!S.hunts[d.hid])return huntFindClear();
+  openHunt(d.hid);huntFindEdit(d.fid||null,{restore:d});toast('📌 Picked up your unfinished find',2500);}
+function huntPasteUrl(){try{navigator.clipboard.readText().then(function(t){var sp=linkShareParse(t||'');if(!sp.url)return toast('Nothing to paste — long-press the box → Paste',3500);$('hf-url').value=sp.url;$('hf-src').value=huntSrc(sp.url);huntFindStash();},function(){toast('Long-press the box → Paste',3000);});}catch(e){toast('Long-press the box → Paste',3000);}}
 function huntFindSave(){var h=clone(S.hunts[HV.id]),F=window._HF;h.finds=h.finds||[];
   var o={id:F.id||'f_'+gid(),url:$('hf-url').value.trim(),price:$('hf-price').value.trim(),cond:$('hf-cond').value,src:$('hf-src').value.trim()||huntSrc($('hf-url').value),note:$('hf-note').value.trim(),date:F.id?((h.finds.find(function(x){return x.id===F.id;})||{}).date||tod()):tod()};
   if(!o.url&&!o.price)return toast('Add a link or a price');
   var i=h.finds.findIndex(function(x){return x.id===o.id;});if(i>=0)h.finds[i]=Object.assign(h.finds[i],o);else h.finds.push(o);
   var was=h.best?h.best.price:null;h.best=huntBest(h);put('hunts',h);closeModal(3);rHunt();
-  var p=huntPrice(o.price);toast(p!=null&&(was==null||p<was)?'🏆 New best: '+huntMoney(p)+' at '+o.src:'📌 Saved',3000);}
-function huntFindDel(fid){var h=clone(S.hunts[HV.id]);h.finds=(h.finds||[]).filter(function(f){return f.id!==fid;});h.best=huntBest(h);put('hunts',h);closeModal(3);rHunt();}
+  huntFindClear();var p=huntPrice(o.price);toast(p!=null&&(was==null||p<was)?'🏆 New best: '+huntMoney(p)+' at '+o.src:'📌 Saved',3000);}
+function huntFindDel(fid){huntFindClear();var h=clone(S.hunts[HV.id]);h.finds=(h.finds||[]).filter(function(f){return f.id!==fid;});h.best=huntBest(h);put('hunts',h);closeModal(3);rHunt();}
 function huntDelete(){if(!confirm('Delete this hunt?'))return;var id=HV.id,h=S.hunts[id];if(h&&h.item&&S.items[h.item]&&S.items[h.item].huntId===id){var it=clone(S.items[h.item]);delete it.huntId;put('items',it);}del('hunts',id);huntClose();}
 // ✓ got it → make (or link) the item
 function huntStatus(st){_hvCap();var h=clone(S.hunts[HV.id]);h.status=st;put('hunts',h);
@@ -5633,8 +5645,17 @@ function huntStatus(st){_hvCap();var h=clone(S.hunts[HV.id]);h.status=st;put('hu
     put('items',it);h.item=it.id;put('hunts',h);huntClose();openItemView(it.id);return toast('✓ Added to your items',2500);}
   rHunt();}
 // a link shared while a hunt is waiting → a find (asks the price)
-function huntFromShare(hid,raw){var sp=linkShareParse(raw);if(!sp.url)return false;L.linkTarget={id:hid,kind:'hunt',at:Date.now()};svL();
-  setTimeout(function(){openHunt(hid);huntFindEdit(null,{url:sp.url,note:sp.name||''});},400);return true;}
+function huntFromShare(hid,raw){var sp=linkShareParse(raw);if(!sp.url)return false;L.linkTarget={id:hid,kind:'hunt',at:Date.now()};
+  var d=L.huntFindDraft;if(d&&d.hid===hid&&Date.now()-d.at<6*36e5&&!d.url){d.url=sp.url;d.src=huntSrc(sp.url);if(!d.note&&sp.name)d.note=sp.name;d.at=Date.now();}
+  else L.huntFindDraft={hid:hid,fid:'',url:sp.url,price:'',cond:'',src:huntSrc(sp.url),note:sp.name||'',at:Date.now()};svL();
+  window._HUNT_SHARED=1;setTimeout(huntFindRestore,400);return true;}
+
+
+function huntProxyTest(){var el=$('hp-res');if(el)el.textContent='Testing…';var d='soledoutjc.com',u='https://'+d+'/search/suggest.json?q=jordan&resources[type]=product&resources[limit]=1';
+  var fmts=['q','p','raw'],out=[];
+  Promise.all(fmts.map(function(f){return _jsonGet(_proxUrl(u,f)).then(function(j){return f;},function(e){return null;});})).then(function(r){
+    var ok=r.filter(Boolean);if(ok.length&&!/[=?]$/.test(_proxBase())){L.proxyFmt=ok[0];svL();}
+    if(el)el.innerHTML=ok.length?'✅ Proxy works'+(/[=?]$/.test(_proxBase())?'':' (format '+({q:'?url=',p:'?',raw:'/'})[ok[0]]+')')+' — read a Soled Out JC result.':'❌ The proxy didn\'t return the shop\'s JSON in any format ('+esc(_proxBase())+'). Check the worker URL.';});}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
