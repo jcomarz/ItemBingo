@@ -307,8 +307,8 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.53';
-var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
+var APP_VERSION='v2.56';
+var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases','hunts'];
 
 // ── utils ──
 function gid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7);}
@@ -359,7 +359,11 @@ var DEFAULT_PROMPT='Turn this photo into a clean e-commerce product photo of the
 '- Clothing (shirts, tees, hoodies, jackets, sweaters, pants, jeans, shorts, dresses): show it laid perfectly flat, front-facing, neatly smoothed out in its natural garment shape, sleeves/legs straight and symmetrical, like a flat-lay on an online store product page.\n'+
 '- Shoes: show exactly ONE shoe, the RIGHT shoe, in a clean side profile of its outer side with the toe pointing to the RIGHT of the frame and the heel on the left — even if the photo shows a pair or the left shoe. Bags, toys, gadgets and other objects: straight-on 3/4 product angle.\n'+
 '- Square 1:1 framing with generous white margin around the item. No text, watermark or props.';
-var S={people:{},categories:{},items:{},sightings:{},places:{},cards:{},meta:{},stamps:{},folders:{},refs:{},tray:{},cases:{}};
+var S={people:{},categories:{},items:{},sightings:{},places:{},cards:{},meta:{},stamps:{},folders:{},refs:{},tray:{},cases:{},hunts:{}};
+// ── 🎯 Hunts reference data: Size/Run shop directory (generated 2026-12-07). Not user data — never in S / Firebase.
+// shops: n name · a address · ar DC|MD|VA|SHIP · p phone · r rating · rc reviews · la/lo coords · w Shopify domain (catalog readable) · ship terms · t tag
+// Extend per device with L.myShops (same shape).
+var SIZE_RUN={"shops":[{"n":"Lifted Life Kicks","a":"4702 14th St NW, Washington DC","ar":"DC","p":"+12028308094","r":4.2,"rc":30,"la":38.9474158,"lo":-77.0331705},{"n":"City Beats","a":"3014 Martin Luther King Jr Ave SE, Washington DC","ar":"DC","p":"+12029306917","r":4.2,"rc":89},{"n":"Street Commerce","a":"1633 Connecticut Ave NW, Washington DC","ar":"DC","p":"+12029759072","r":5,"rc":41,"t":"streetwear","la":38.9121789,"lo":-77.0445166},{"n":"A Ma Manière D.C.","a":"1214 H St NE, Washington DC","ar":"DC","p":"+12022903160","r":3.6,"rc":93,"t":"boutique — not resale","la":38.9003944,"lo":-76.9896089},{"n":"Sold Out Arundel Mills","a":"7000 Arundel Mills Cir Ste 422, Hanover MD","ar":"MD","p":"+12408418789","r":4.7,"rc":183,"w":"shopsoldout.com","la":39.1587817,"lo":-76.7242435},{"n":"Sneaker Kings of Maryland","a":"2490 MD-97, Glenwood MD","ar":"MD","p":"+14432667276","r":5,"rc":95,"w":"sneakerkingsmd.com","la":39.3029878,"lo":-77.0214509},{"n":"Soleblock — Columbia","a":"The Mall in Columbia, 10300 Little Patuxent Pkwy Ste 2365, Columbia MD","ar":"MD","p":"+19138203203","r":4.6,"rc":80,"w":"soleblockmd.com"},{"n":"Soleblock — Security Square","a":"6901 Security Blvd, Baltimore MD","ar":"MD","p":"+14438296333","r":4.2,"rc":5,"w":"soleblockmd.com","la":39.3090634,"lo":-76.7494728},{"n":"Shoevenue","a":"Francis Scott Key Mall, 5500 Buckeystown Pike Unit 836, Frederick MD","ar":"MD","r":4.5,"rc":46,"w":"shoevenuemd.com","la":39.3827726,"lo":-77.4063177},{"n":"Deadstock DMV","a":"Online consignment — check site for pickup","ar":"MD","w":"deadstockdmv.com"},{"n":"DripCheck Sneaker Boutique","a":"2847 Huntingdon Ave, Baltimore MD","ar":"MD","p":"+14432143041","r":4.8,"rc":85,"la":39.3215368,"lo":-76.6231074},{"n":"Social Status Baltimore","a":"904 S Broadway, Baltimore MD","ar":"MD","p":"+14106170916","r":3.8,"rc":22},{"n":"DG Reserve","a":"Towson Town Center, 825 Dulaney Valley Rd Ste 1290, Towson MD","ar":"MD","r":4.6,"rc":101,"la":39.4042658,"lo":-76.5990278},{"n":"The Loop Sneaker Store","a":"Security Square Mall, 6901 Security Blvd, Baltimore MD","ar":"MD","p":"+14438296333","r":5,"rc":6,"la":39.3098461,"lo":-76.7497846},{"n":"Hot Heat Sneakers","a":"10668 Campus Way S, Kettering MD","ar":"MD","p":"+12404571420","r":4.6,"rc":82,"la":38.8980646,"lo":-76.8246585},{"n":"Sneaker Premier — District Heights","a":"5636 Silver Hill Rd, District Heights MD","ar":"MD","p":"+12408302741","r":3.7,"rc":169,"la":38.855629,"lo":-76.9095196},{"n":"Sneaker Premier — Harford Rd","a":"5428 Harford Rd, Baltimore MD","ar":"MD","p":"+14434383998","r":3.4,"rc":79,"la":39.3521,"lo":-76.56214},{"n":"Sneaker Premier — Catonsville","a":"6215 Baltimore National Pike, Catonsville MD","ar":"MD","p":"+14438609943","r":4.4,"rc":29,"la":39.2816357,"lo":-76.7520714},{"n":"Stashd","a":"Westfield Wheaton, 11160 Veirs Mill Rd, Wheaton MD","ar":"MD","p":"+12402846757","r":4.3,"rc":16},{"n":"Richsolesz","a":"213 N Frederick Ave Ste 3, Gaithersburg MD","ar":"MD","r":4.8,"rc":69,"la":39.1447768,"lo":-77.2020938},{"n":"Eaziiekiickz","a":"213 N Frederick Ave Ste 3, Gaithersburg MD","ar":"MD","p":"+12025970509","r":4.7,"rc":3,"la":39.1447768,"lo":-77.2020938},{"n":"Shoerackz","a":"St. Charles Towne Center, 11110 Mall Cir Ste L03, Waldorf MD","ar":"MD","r":4.4,"rc":7,"la":38.617341,"lo":-76.9256672},{"n":"First Thangs First","a":"11800 Park Waldorf Ln, Waldorf MD","ar":"MD","p":"+13016381212","r":5,"rc":6},{"n":"Uptown Cheapskate Rockville","a":"1038 Rockville Pike, Rockville MD","ar":"MD","p":"+13017621089","r":4.1,"rc":843,"t":"budget","la":39.0731205,"lo":-77.1334708},{"n":"Uptown Cheapskate Bowie","a":"15500 Annapolis Rd #101, Bowie MD","ar":"MD","p":"+12402603219","r":3.4,"rc":38,"t":"budget"},{"n":"Holy Ground","a":"Upland + Brea, CA — ships nationwide","ar":"SHIP","w":"shopholyground.com","ship":"Free over $300"},{"n":"Succezz","a":"2214 S Michigan Ave, Chicago IL — ships nationwide","ar":"SHIP","w":"succezzthestore.com","ship":"Check at checkout"},{"n":"Xhibition","a":"Cleveland + Detroit — ships nationwide","ar":"SHIP","w":"xhibition.co","ship":"Free over $250"},{"n":"Soleply","a":"NJ / PA — ships nationwide","ar":"SHIP","w":"soleply.com","ship":"Free shipping"},{"n":"Sole Supremacy","a":"Newark, CA — ships nationwide","ar":"SHIP","w":"solesupremacy.com","ship":"Calculated at checkout"},{"n":"Kingsrowe (Sole Classics)","a":"Columbus OH + Inglewood CA — ships nationwide","ar":"SHIP","w":"soleclassics.com","ship":"Free over $250"},{"n":"Rock City Kicks","a":"Arkansas — ships nationwide","ar":"SHIP","w":"rockcitykicks.com","ship":"Calculated at checkout"},{"n":"Soled Out JC","a":"366 Central Ave, Jersey City NJ — ships nationwide","ar":"SHIP","w":"soledoutjc.com","ship":"Free over $150","t":"consignment"},{"n":"RIF LA","a":"Los Angeles, CA — ships nationwide","ar":"SHIP","w":"rif.la","t":"consignment + vintage"},{"n":"Original Grail","a":"Waikiki + Aiea, HI — ships nationwide","ar":"SHIP","w":"originalgrail.com","t":"consignment"},{"n":"Initial KC","a":"Kansas City, MO — ships nationwide","ar":"SHIP","w":"initialkc.store","t":"resale"},{"n":"Sneaker Politics","a":"Lafayette, LA — ships nationwide","ar":"SHIP","w":"sneakerpolitics.com","t":"boutique"},{"n":"Feature","a":"Las Vegas, NV — ships nationwide","ar":"SHIP","w":"feature.com","t":"boutique"},{"n":"Shoe Gallery","a":"Miami, FL — ships nationwide","ar":"SHIP","w":"shoegallerymiami.com","t":"boutique"},{"n":"SoleFly","a":"Miami, FL — ships nationwide","ar":"SHIP","w":"solefly.com","t":"boutique"},{"n":"Oneness","a":"Lexington, KY — ships nationwide","ar":"SHIP","w":"onenessboutique.com","t":"boutique"},{"n":"Lapstone & Hammer","a":"Philadelphia, PA — ships nationwide","ar":"SHIP","w":"lapstoneandhammer.com","t":"boutique"},{"n":"Renarts","a":"East Northport, NY — ships nationwide","ar":"SHIP","w":"renarts.com","t":"boutique"},{"n":"Social Status","a":"Pittsburgh, PA — ships nationwide","ar":"SHIP","w":"socialstatuspgh.com","t":"boutique"},{"n":"Leaders 1354","a":"Chicago, IL — ships nationwide","ar":"SHIP","w":"ldrs1354.com","t":"boutique"},{"n":"Packer Shoes","a":"Teaneck, NJ — ships nationwide","ar":"SHIP","w":"packershoes.com","t":"boutique"},{"n":"Extra Butter","a":"New York, NY — ships nationwide","ar":"SHIP","w":"extrabutterny.com","t":"boutique"},{"n":"Concepts","a":"Cambridge, MA — ships nationwide","ar":"SHIP","w":"cncpts.com","t":"boutique"},{"n":"Wish ATL","a":"Atlanta, GA — ships nationwide","ar":"SHIP","w":"wishatl.com","t":"boutique"},{"n":"Burn Rubber","a":"Detroit, MI — ships nationwide","ar":"SHIP","w":"burnrubbersneakers.com","t":"boutique"},{"n":"Soled Out","a":"Atlanta, GA — static site, PayPal only","ar":"SHIP","ship":"Free over $250, else $10","t":"unverified — see notes"},{"n":"Upscale Sneaker Boutique","a":"Springfield Town Center, 6815 Springfield Mall, Springfield VA","ar":"VA","p":"+17034992686","r":4.8,"rc":109,"w":"upscalesneakerboutique.com","la":38.7741636,"lo":-77.1750947},{"n":"Sole Priorities DMV","a":"Fashion Centre Pentagon City, 1100 S Hayes St Ste 1042, Arlington VA","ar":"VA","p":"+17037956027","r":4.8,"rc":142,"w":"solepriorities.com","la":38.8632757,"lo":-77.0605838},{"n":"SneakerMat","a":"Fashion Centre Pentagon City, 1100 S Hayes St Ste M10, Arlington VA","ar":"VA","p":"+15712108034","r":4.4,"rc":110,"t":"cleaning + consignment","la":38.8632757,"lo":-77.0605838},{"n":"The Sneaker Vault","a":"Fashion Centre Pentagon City, 1100 S Hayes St, Arlington VA","ar":"VA","r":4.4,"rc":39,"w":"sneakervaultdmv.com","la":38.862699,"lo":-77.061131},{"n":"Grandeur","a":"Tysons Corner Center, 1961 Chain Bridge Rd Store M006L, Tysons VA","ar":"VA","p":"+17037127991","r":4.7,"rc":259,"w":"grandeurstyle.com","la":38.9179972,"lo":-77.2191822},{"n":"Decade Footwear","a":"Fair Oaks Mall, Fairfax VA","ar":"VA","p":"+17033093144","r":4.6,"rc":144,"w":"decadefootwear.com","la":38.8625497,"lo":-77.3591234},{"n":"Sneaker Venue","a":"Dulles Town Center, 21100 Dulles Town Cir #233, Dulles VA","ar":"VA","r":4.6,"rc":17,"la":39.032372,"lo":-77.4239385},{"n":"Legend Kicks","a":"2514 Columbia Pike, Arlington VA","ar":"VA","r":3.9,"rc":75,"la":38.8629416,"lo":-77.0844615},{"n":"The People's Place BLVD","a":"3179 Wilson Blvd, Arlington VA","ar":"VA","r":5,"rc":14,"t":"streetwear","la":38.8866262,"lo":-77.0966008},{"n":"The People's Place — Manassas","a":"9411 Main St #101, Manassas VA","ar":"VA","r":4.1,"rc":42,"t":"streetwear"},{"n":"Vidi Vici Sneaker Boutique","a":"8300 Sudley Rd, Manassas VA","ar":"VA","p":"+15718351710","r":4.4,"rc":20,"la":38.7739762,"lo":-77.5055235},{"n":"Blesssed","a":"Tysons Corner Center, 1961 Chain Bridge Rd, Tysons VA","ar":"VA","p":"+15714205553","r":3.5,"rc":162,"la":38.9178985,"lo":-77.2225934},{"n":"The ReUp","a":"1983 Daniel Stuart Sq, Woodbridge VA","ar":"VA","r":5,"rc":32,"la":38.6316707,"lo":-77.275645},{"n":"UniqueSoles","a":"2894 Garber Way, Woodbridge VA","ar":"VA","r":4.5,"rc":131,"la":38.6617318,"lo":-77.2999191},{"n":"Plato's Closet Fairfax","a":"13005 Lee Jackson Memorial Hwy, Fairfax VA","ar":"VA","p":"+17033788485","r":3.4,"rc":343,"t":"budget"}],"retailers":[{"n":"Foot Locker","k":"chain","u":"https://www.footlocker.com/search?query={q}"},{"n":"Champs Sports","k":"chain","u":"https://www.champssports.com/search?query={q}"},{"n":"JD Sports","k":"chain","u":"https://www.jdsports.com/search/?q={q}"},{"n":"Finish Line","k":"chain","u":"https://www.finishline.com/store/search.jsp?Ntt={q}"},{"n":"SNIPES","k":"chain","u":"https://www.snipesusa.com/search?q={q}"},{"n":"DTLR","k":"chain","w":"dtlr.com","u":"https://www.dtlr.com/search?q={q}"},{"n":"Dick's","k":"chain","u":"https://www.dickssportinggoods.com/search/SearchDisplay?searchTerm={q}"},{"n":"Hibbett","k":"chain","u":"https://www.hibbett.com/search?q={q}"},{"n":"Shoe Palace","k":"chain","w":"shoepalace.com","u":"https://www.shoepalace.com/search?q={q}"},{"n":"Jimmy Jazz","k":"chain","u":"https://www.jimmyjazz.com/search?q={q}"},{"n":"Nike / SNKRS","k":"brand","u":"https://www.nike.com/w?q={q}"},{"n":"adidas","k":"brand","u":"https://www.adidas.com/us/search?q={q}"},{"n":"New Balance","k":"brand","u":"https://www.newbalance.com/search?q={q}"},{"n":"ASICS","k":"brand","u":"https://www.asics.com/us/en-us/search/?q={q}"},{"n":"PUMA","k":"brand","u":"https://us.puma.com/us/en/search?q={q}"},{"n":"Reebok","k":"brand","u":"https://www.reebok.com/search?q={q}"},{"n":"Vans","k":"brand","u":"https://www.vans.com/en-us/search?q={q}"},{"n":"Converse","k":"brand","u":"https://www.converse.com/shop/search?q={q}"},{"n":"Saucony","k":"brand","u":"https://www.saucony.com/en/search?q={q}"},{"n":"HOKA","k":"brand","u":"https://www.hoka.com/en/us/search?q={q}"},{"n":"On","k":"brand","u":"https://www.on.com/en-us/search?q={q}"}],"marketplaces":[{"n":"StockX","g":"online","u":"https://stockx.com/search?s={q}"},{"n":"GOAT","g":"online","u":"https://www.goat.com/search?query={q}"},{"n":"Flight Club","g":"online","u":"https://www.flightclub.com/catalogsearch/result/?q={q}"},{"n":"Stadium Goods","g":"online","u":"https://www.stadiumgoods.com/en-us/search?q={q}"},{"n":"KicksCrew","g":"online","u":"https://www.kickscrew.com/search?q={q}"},{"n":"eBay","g":"online","u":"https://www.ebay.com/sch/i.html?_nkw={q}%20size%20{size}&_sop=15"},{"n":"Grailed","g":"online","u":"https://www.grailed.com/shop?query={q}"},{"n":"Sole Retriever","g":"online","u":"https://www.soleretriever.com/search?q={q}"},{"n":"OfferUp","g":"local","u":"https://offerup.com/search?q={q}%20{size}"},{"n":"Mercari","g":"local","u":"https://www.mercari.com/search/?keyword={q}%20{size}"},{"n":"Poshmark","g":"local","u":"https://poshmark.com/search?query={q}%20{size}"},{"n":"Craigslist DC","g":"local","u":"https://washingtondc.craigslist.org/search/sss?query={q}"},{"n":"Craigslist BMR","g":"local","u":"https://baltimore.craigslist.org/search/sss?query={q}"}]};
 var ST_KEY='ib_state';
 function ld(){
   try{var d=JSON.parse(localStorage.getItem(ST_KEY)||'null');if(d)COLLS.forEach(function(c){if(d[c])S[c]=d[c];});S._ts=d&&d._ts||0;}catch(e){console.warn('ld',e);}
@@ -681,7 +685,7 @@ function exportBackup(withImages){
     next(0);
   }).catch(function(e){alert(e.message);});
 }
-function usedImageKeys(){var u={};vals(S.items).forEach(function(it){if(it.img)u[it.img]=1;if(it.orig)u[it.orig]=1;if(it.mockImg)u[it.mockImg]=1;(it.imgs||[]).forEach(function(k){u[k]=1;});});vals(S.sightings).forEach(function(s){if(s.photo)u[s.photo]=1;});vals(S.refs||{}).forEach(function(r){(r.imgs||[]).forEach(function(k){u[k]=1;});if(r.mockImg)u[r.mockImg]=1;if(r.cover)u[r.cover]=1;});vals(S.tray||{}).forEach(function(t){var d=t.draft||t;[d.img,d.orig,d.mockImg].concat(d.imgs||[]).forEach(function(k){if(k)u[k]=1;});});vals(S.cases||{}).forEach(function(c){(c.photos||[]).concat((c.opts||[]).map(function(o){return o.img;})).forEach(function(k){if(k)u[k]=1;});});vals(S.items).forEach(function(it){(it.considered||[]).forEach(function(c){if(c.img)u[c.img]=1;});});return Object.keys(u);}
+function usedImageKeys(){var u={};vals(S.items).forEach(function(it){if(it.img)u[it.img]=1;if(it.orig)u[it.orig]=1;if(it.mockImg)u[it.mockImg]=1;(it.imgs||[]).forEach(function(k){u[k]=1;});});vals(S.sightings).forEach(function(s){if(s.photo)u[s.photo]=1;});vals(S.refs||{}).forEach(function(r){(r.imgs||[]).forEach(function(k){u[k]=1;});if(r.mockImg)u[r.mockImg]=1;if(r.cover)u[r.cover]=1;});vals(S.tray||{}).forEach(function(t){var d=t.draft||t;[d.img,d.orig,d.mockImg].concat(d.imgs||[]).forEach(function(k){if(k)u[k]=1;});});vals(S.cases||{}).forEach(function(c){(c.photos||[]).concat((c.opts||[]).map(function(o){return o.img;})).forEach(function(k){if(k)u[k]=1;});});vals(S.hunts||{}).forEach(function(h){(h.finds||[]).forEach(function(f){if(f.img)u[f.img]=1;});});vals(S.items).forEach(function(it){(it.considered||[]).forEach(function(c){if(c.img)u[c.img]=1;});});return Object.keys(u);}
 function downloadBlob(blob,fn,big){
   // small files: data: URL (most reliable on Android); big zips: object URL (data: URLs that size choke the browser)
   if(!big&&/Android/i.test(navigator.userAgent)){var r=new FileReader();r.onloadend=function(){var a=document.createElement('a');a.href=r.result;a.download=fn;document.body.appendChild(a);a.click();a.remove();};r.readAsDataURL(blob);}
@@ -1241,13 +1245,13 @@ function render(){
   _renderPending=false;
   var me=person(L.me)||peopleList()[0]||{name:'?',color:'#999'};
   var sc=document.querySelector('.content');var y=window.scrollY;
-  var tabs=[['items','🏷️','Items'],['lib','📚','Library'],['cal','📅','Calendar'],['bingo','🎱','Bingo']];
+  var tabs=[['items','🏷️','Items'],['lib','📚','Library'],['cal','📅','Calendar'],['bingo','🎱','Bingo'],['hunts','🎯','Hunts']];
   var h='<div class="topbar"><div class="brand">Spotted<small onclick="appUpdateCheck(true)" title="Check for update">'+APP_VERSION+'</small></div><div class="spacer"></div>'+
     '<button class="me-pill" onclick="cycleMe()" title="Who is spotting on this phone">'+pdot(me.id)+esc(me.name)+'</button>'+
     trayBadgeHTML()+'<span class="sync-dot" id="sync-dot" onclick="syncTap()"></span>'+
     '<button class="icon-btn" title="Light / dark" onclick="toggleTheme()">◐</button>'+
     '<button class="icon-btn" onclick="openSettings()">⚙️</button></div>';
-  var body;try{body=(L.tab==='cal'?viewCal():L.tab==='bingo'?viewBingo():L.tab==='lib'?viewLibrary():viewItems());}
+  var body;try{body=(L.tab==='cal'?viewCal():L.tab==='bingo'?viewBingo():L.tab==='lib'?viewLibrary():L.tab==='hunts'?viewHunts():viewItems());}
   catch(e){console.error(e);body='<div class="empty"><div class="big">⚠️</div>This tab hit an error:<br><code style="font-size:11px">'+esc(e.message)+'</code><br><br><button class="btn btn-p" onclick="L.tab=\'items\';L.libNode=\'\';L.activeCard=\'\';svL();location.reload()">Go to Items</button></div>';}
   h+=sessionBannerHTML();
   h+='<div class="content">'+body+'</div>';
@@ -1481,6 +1485,7 @@ function studioHTML(){
       '<button class="btn btn-s btn-sm" onclick="imStockx()">🔎 StockX</button>'+
       '<button class="btn btn-s btn-sm" onclick="imPaste()">📋 Paste link</button>'+
       '<button class="btn btn-s btn-sm" onclick="imLensShot()">📸 Lens screenshot</button>'+
+      '<button class="btn btn-s btn-sm" onclick="openWebPhotos()">🖼 Web photos</button>'+
       '<button class="btn btn-s btn-sm" id="im-ai" onclick="imAI()">🤖 AI name</button></div>'+
       '<div class="hint" style="margin-top:3px">📸 Screenshot Lens\'s AI Overview (“appears to be a … in the … colorway”), come back, tap 📸 and pick it — the name &amp; style code fill in. “'+esc(lensWord())+'” is copied for Lens\'s search box.'+(IM.draft?' A link you share back to Spotted lands on this draft.':' Copy the StockX link, then tap 📋.')+'</div>';
     h+='<div class="row" style="margin-top:6px;justify-content:space-between"><span class="hint">Replace:</span>'+
@@ -1531,7 +1536,7 @@ function studioRun(kind){
 }
 function studioTouch(){_imCap();studioCur(function(src){if(src)openTouchUp(src,function(d){studioAdd(d,'Touch-up');});});}
 function studioDelVer(){var v=IM.vers[IM.cur];if(!v)return;
-  if(!/^(AI shot|StockX)/.test(v.label||'')&&!confirm('This is your real photo — the only true picture of what you saw (AI shots can change details). Delete it anyway?'))return;
+  if(!/^(AI shot|StockX|Web photo)/.test(v.label||'')&&!confirm('This is your real photo — the only true picture of what you saw (AI shots can change details). Delete it anyway?'))return;
   IM.vers.splice(IM.cur,1);IM.cur=Math.max(0,IM.cur-1);rItem();}
 function studioShare(){_imCap();studioOrig(function(src){if(src)shareToAIApp(src,productPrompt(IM.f.name,IM.f.cat));});}
 function studioSticker(){
@@ -1580,7 +1585,7 @@ function saveItem(quiet){
   if(v.k)f.img=v.k;else tasks.push(tidyMaybe(v.d).then(function(t){return resizeData(t,800,'webp',0.88);}).then(function(d){f.img=imgSave(d);}));
   // keep the untouched photo as "orig" (small) so you can redo the clean-up later
   // your real photo is never thrown away: if the picture you keep isn't it, it stays on as "Original"
-  var realV=srcV||IM.vers.find(function(x){return x.label==='Original'||x.label==='Photo';})||IM.vers.find(function(x){return!/^(AI shot|StockX)/.test(x.label||'');});
+  var realV=srcV||IM.vers.find(function(x){return x.label==='Original'||x.label==='Photo';})||IM.vers.find(function(x){return!/^(AI shot|StockX|Web photo)/.test(x.label||'');});
   if(realV&&realV!==v){if(realV.k)f.orig=realV.k;else if(realV.d)tasks.push(resizeData(realV.d,1000,'jpeg',0.82).then(function(d){f.orig=imgSave(d);}));}
   else if(!realV&&IM.vers.some(function(x){return x.k&&x.k===oldOrig;}))f.orig=oldOrig;
   else f.orig='';
@@ -2241,6 +2246,12 @@ function openSettings(sec){
   }
   h+='</div>';
   h+='<div class="sec"><h4>📓 Decade Journal</h4><div class="hint">Pick specific items from your journal (same room) and bring them in with their photos.</div><div class="row" style="margin-top:8px"><button class="btn btn-p" style="flex:1" onclick="closeModal(1);openDJImport()">📥 Import journal items…</button></div></div>';
+  // hunts
+  var dom=huntDomains(),myS=L.myShops||[];
+  h+='<div class="sec" id="sec-hunts"><h4>🎯 Hunts</h4><div class="hint">Shop directory: '+huntShops().length+' shops, '+Object.keys(dom).length+' with a catalog Spotted can read. Catalog reads go direct first, then through the CORS proxy set under 🔎 Identify'+(L.corsProxy?' (set ✓)':' — empty, so your frosty-boat worker is used')+'.</div>'+
+    '<div class="row" style="margin-top:8px;align-items:center;gap:6px"><span class="hint" style="width:120px">FB Marketplace city</span><input class="m-in" style="flex:1" placeholder="dc" value="'+esc(L.fbCity||'dc')+'" onchange="L.fbCity=this.value.trim().toLowerCase()||\'dc\';svL()"></div>'+
+    '<div class="m-lbl">My shops (this phone)</div>'+(myS.length?myS.map(function(x,i){return'<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1;font-size:13px">'+esc(x.n)+' <span class="hint">'+esc([x.w,x.ar,x.ship].filter(Boolean).join(' · '))+'</span></span><button class="btn btn-g btn-sm" onclick="L.myShops.splice('+i+',1);svL();openSettings(\'hunts\')">✕</button></div>';}).join(''):'<div class="hint">None yet.</div>')+
+    '<button class="btn btn-s btn-sm" style="margin-top:6px" onclick="huntAddShop()">＋ Add a shop</button></div>';
   // bandwidth meter
   var bw=bwMonth(),bt=(bw.full||0)+(bw.log||0)+(bw.img||0);
   h+='<div class="sec"><h4>📉 Data downloaded this month (this phone)</h4><div class="hint">Firebase bills downloads past the free allowance. Spotted now grabs only what changed when it opens; the full copy is re-read at most once a day.</div>'+
@@ -3230,6 +3241,7 @@ function _imgInUse(k,exceptId){if(!k)return false;
     vals(S.refs).some(function(r){return r.id!==exceptId&&r.cover===k;})||vals(S.sightings).some(function(s){return s.photo===k;})||
     vals(S.tray||{}).some(function(t){if(t.id===exceptId)return false;var d=t.draft||t;return d.img===k||d.orig===k||d.mockImg===k||(d.imgs||[]).indexOf(k)>=0;})||
     vals(S.cases||{}).some(function(c){return(c.photos||[]).indexOf(k)>=0||(c.opts||[]).some(function(o){return o.img===k;});})||
+    vals(S.hunts||{}).some(function(h){return(h.finds||[]).some(function(f){return f.img===k;});})||
     vals(S.items).some(function(i){return i.id!==exceptId&&(i.considered||[]).some(function(c){return c.img===k;});});}
 
 // ── one-time merge of old library entries (S.refs non-folders) into items ──
@@ -3470,6 +3482,8 @@ function rIV(){
   var oc=caseList(true).filter(function(c){return(c.opts||[]).some(function(o){return o.itemId===it.id;});});
   h+='<div class="row" style="gap:6px;margin-top:10px">'+(oc.length?'<button class="btn btn-s btn-sm" style="flex:1" onclick="closeModal('+lv+');IV=null;openCase(\''+oc[0].id+'\')">🕵️ In a case ('+(oc[0].opts.length)+' options)</button>':'<button class="btn btn-s btn-sm" style="flex:1" onclick="itemToCase(\''+it.id+'\')">🕵️ Not sure? Compare options</button>')+
     '<button class="btn btn-s btn-sm" style="flex:1" onclick="openMergePick(\''+it.id+'\','+(lv+1)+')">🔀 Merge others into this</button></div>';
+  var hh=it.huntId&&S.hunts&&S.hunts[it.huntId];
+  h+='<button class="btn btn-s btn-block" style="margin-top:6px" onclick="huntFromItem(\''+it.id+'\')">🎯 '+(hh&&hh.status==='open'?'Hunt'+(hh.best?' · best '+huntMoney(hh.best.price)+' at '+esc(hh.best.shop):'')+' →':'Hunt for the best price')+'</button>';
   h+='</div>';
   var st=$('iv-b')?$('iv-b').scrollTop:0;openModal(h,lv);var b=$('iv-b');if(b)b.scrollTop=st;
 }
@@ -4260,7 +4274,7 @@ function bidApply(onlyIdx){
 function bidStockxPhoto(tid,name,url){
   var u=url||'https://stockx.com/'+_bidSlug(name),t=S.tray[tid];if(!t)return Promise.resolve();
   var x0=clone(t);x0.fetching=1;put('tray',x0);if(TRY)rTray();
-  return stockxFetchImage(u,name).then(function(d){return tidyMaybe(d);}).then(function(d){return resizeData(d,800,'webp',0.88);}).then(function(d){
+  return(/stockx\.com\//.test(u)?stockxFetchImage(u,name):pageMainImage(u).then(urlToData)).then(function(d){return tidyMaybe(d);}).then(function(d){return resizeData(d,800,'webp',0.88);}).then(function(d){
     var cur=S.tray[tid];if(!cur)return;var x=clone(cur);x.draft=trayDraft(x);
     if(x.draft.img&&x.draft.img!==x.draft.orig)x.draft.orig=x.draft.img;
     x.draft.img=imgSave(d);var ls=itemLinks(x.draft);if(!ls.some(function(l){return l.url===u;}))ls.push({url:u});x.draft.links=ls;delete x.draft.link;
@@ -4274,11 +4288,12 @@ function bidFindOnStockx(tid,q){
   toast('Find the right one → Share → Spotted. It\'ll attach to this draft.',5000);
   openLink('https://stockx.com/search?s='+encodeURIComponent((q||'').replace(/❓/g,'').trim()),'web');
 }
-function linkTargetActive(){var t=L.linkTarget;return t&&Date.now()-t.at<30*60e3&&(t.kind==='case'?S.cases[t.id]&&S.cases[t.id].status!=='solved':S.tray[t.id])?t:null;}
+function linkTargetActive(){var t=L.linkTarget;return t&&Date.now()-t.at<30*60e3&&(t.kind==='case'?S.cases[t.id]&&S.cases[t.id].status!=='solved':t.kind==='hunt'?S.hunts[t.id]&&S.hunts[t.id].status==='open':S.tray[t.id])?t:null;}
 // called for an incoming shared link while a draft is waiting for one
 function shareLinkToDraft(raw){
   var tg=linkTargetActive();if(!tg)return false;
   if(tg.kind==='case')return caseFromShare(tg.id,raw);
+  if(tg.kind==='hunt')return huntFromShare(tg.id,raw);
   var sp=linkShareParse(raw);if(!sp.url)return false;
   L.linkTarget=null;svL();
   var x=clone(S.tray[tg.id]),nm=sp.name||linkSlugName(sp.url)||'';
@@ -5314,9 +5329,9 @@ function imStockx(){_imCap();var q=(IM.f.sku||IM.f.name||'').replace(/❓/g,'').
     openLink('https://stockx.com/search'+(q?'?s='+encodeURIComponent(q):''),'web');});}
 function imApplyLink(url,name){if(!IM)return;_imCap();var f=IM.f;
   if(name){f.name=name;var ne=$('im-name');if(ne)ne.value=name;delete f.mystery;}var ls=itemLinks(f);if(!ls.some(function(l){return l.url===url;}))ls.push({url:url});f.links=ls;delete f.link;rItem();
-  if(/stockx\.com\//.test(url)){studioBusy('Getting the StockX photo…');stockxFetchImage(url,name).then(function(d){return resizeData(d,1000,'png');})
-    .then(function(d){if(!IM)return;IM.busy=null;studioAdd(d,'StockX');if(IM.draft)saveItem(true);}).catch(function(){if(IM){IM.busy=null;rItem();}});}
-  else if(IM.draft)saveItem(true);}
+  var sx=/stockx\.com\//.test(url);studioBusy('Getting the product photo…');
+  (sx?stockxFetchImage(url,name):pageMainImage(url).then(urlToData)).then(function(d){return resizeData(d,1000,'png');})
+    .then(function(d){if(!IM)return;IM.busy=null;studioAdd(d,sx?'StockX':'Web photo');if(IM.draft)saveItem(true);}).catch(function(){if(IM){IM.busy=null;rItem();toast('Couldn\'t grab a photo from that page — try 🖼 Web photos',3500);if(IM.draft)saveItem(true);}});}
 function imPaste(){var use=function(t){var sp=linkShareParse(t||'');
     if(!sp.url){var m=prompt('Paste the StockX link or share text');if(!m)return;sp=linkShareParse(m);if(!sp.url)return toast('No link in that');}
     imApplyLink(sp.url,sp.name||linkSlugName(sp.url)||'');toast('🔗 '+(sp.name||'Linked'),2500);};
@@ -5360,6 +5375,266 @@ function bidLensShot(i){_bidCap();var w=BIDR&&BIDR.rows[i];if(!w)return;var id=w
     var cur=S.tray[id];if(cur){var x=clone(cur);x.idRes=x.idRes||{};x.idRes.name=r.name;x.idRes.sku=r.sku||'';x.idRes.confidence=0.95;x.idRes.why=lensNote(r);x.idRes.alts=[];put('tray',x);}
     if(row){row.name=r.name;row.r=row.r||{};row.r.sku=r.sku||'';row.r.confidence=0.95;row.r.alts=[];rBidReview();}
     toast('📸 '+r.name+(r.sku?' · '+r.sku:''),3500);});});}
+
+
+// ── 🖼 real product photos from the web (eBay, brand sites, StockX…) instead of an AI redraw ──
+function _ogImg(html){html=String(html||'');var m=/<meta[^>]+(?:property|name)=["'](?:og:image(?::secure_url)?|twitter:image)["'][^>]*content=["']([^"']+)["']/i.exec(html)||/<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name)=["'](?:og:image|twitter:image)["']/i.exec(html);
+  return m?m[1].replace(/&amp;/g,'&'):'';}
+function pageMainImage(u){
+  var srcs=[
+    function(){return fetch('https://api.microlink.io/?url='+encodeURIComponent(u)).then(function(r){return r.json();}).then(function(j){var i=j&&j.data&&j.data.image&&j.data.image.url;if(!i)throw 0;return i;});},
+    function(){return fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(u)).then(function(r){return r.text();}).then(function(t){var i=_ogImg(t);if(!i)throw 0;return i;});},
+    function(){return fetch('https://corsproxy.io/?url='+encodeURIComponent(u)).then(function(r){return r.text();}).then(function(t){var i=_ogImg(t);if(!i)throw 0;return i;});}];
+  var i=0;var next=function(){if(i>=srcs.length)return Promise.reject(new Error('no photo on that page'));return _tmo(srcs[i++](),12000,'page').then(function(img){
+    if(/i\.ebayimg\.com/.test(img))img=img.replace(/s-l\d+\./,'s-l1600.');return img;},next);};
+  return next();
+}
+var WP=null;
+function openWebPhotos(){_imCap();var f=IM.f,q=((f.sku?f.sku+' ':'')+(f.name||'')).replace(/❓/g,'').trim();
+  WP={items:[],seen:{},busy:2,q:q};rWebPhotos();
+  var add=function(url,thumb,from,title){if(!url||WP.seen[url])return;WP.seen[url]=1;WP.items.push({url:url,thumb:thumb||url,from:from,title:title||''});};
+  // 1) pictures that look like YOUR photo (Cloud Vision web detection)
+  if(visionKey())studioOrig(function(d){if(!d){WP.busy--;return rWebPhotos();}resizeData(d,1024,'jpeg',0.88).then(function(sm){_visCount();return _tmo(visionAnnotate(sm,[{type:'WEB_DETECTION',maxResults:30}]),20000,'Vision');})
+    .then(function(r){var w=r.webDetection||{};(w.pagesWithMatchingImages||[]).forEach(function(pg){(pg.fullMatchingImages||pg.partialMatchingImages||[]).slice(0,1).forEach(function(im){add(im.url,null,(pg.url||'').replace(/^https?:\/\/(www\.)?/,'').split('/')[0],pg.pageTitle);});});
+      [].concat(w.fullMatchingImages||[],w.partialMatchingImages||[],w.visuallySimilarImages||[]).forEach(function(im){add(im.url,null,'similar');});})
+    .catch(function(){}).then(function(){WP.busy--;rWebPhotos();});});else WP.busy--;
+  // 2) picture search by style code / name (Serper)
+  if(q&&imgSearchKey())imgSearch(q,1,function(e,res){(res||[]).forEach(function(x){add(x.img,x.thumb,x.domain,x.title);});WP.busy--;rWebPhotos();});else WP.busy--;
+  // 3) the shop link you already have
+  itemLinks(f).filter(function(l){return!/stockx\.com/.test(l.url);}).slice(0,2).forEach(function(l){WP.busy++;pageMainImage(l.url).then(function(i){add(i,null,linkSite(l.url)?linkSite(l.url).name:'link');}).catch(function(){}).then(function(){WP.busy--;rWebPhotos();});});
+  rWebPhotos();
+}
+function rWebPhotos(){if(!WP||!IM)return;
+  var rank=function(x){var d=(x.from||'')+' '+x.url;return(/stockx|goat|ebay|converse|nike|adidas|newbalance|footlocker|finishline|jdsports|asics|vans|puma|reebok|zappos|nordstrom|flightclub/i.test(d)?0:1)+(x.from==='similar'?1:0);};
+  var list=WP.items.slice().sort(function(a,b){return rank(a)-rank(b);}).slice(0,40);
+  var h='<div class="mo-h"><h3>🖼 Real product photos</h3><button class="icon-btn" onclick="closeModal(2);WP=null">✕</button></div><div class="mo-b" id="wp-b">'+
+    '<div class="hint">Photos of the real product from around the web'+(WP.q?' for <b>'+esc(WP.q)+'</b>':'')+'. Tap one to use it — your own photo stays as Original.</div>'+
+    (WP.busy>0?'<div class="hint" style="margin:6px 0">⏳ searching…</div>':'')+
+    (!visionKey()&&!imgSearchKey()?'<div class="hint" style="color:var(--bad)">Needs a Cloud Vision key or a Serper key (Settings) to search.</div>':'')+
+    '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px">'+list.map(function(x,i){return'<div onclick="wpPick('+WP.items.indexOf(x)+')" style="aspect-ratio:1;background:#fff;border:1px solid var(--paperGrid);border-radius:8px;overflow:hidden;position:relative"><img src="'+esc(x.thumb)+'" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:100%;object-fit:contain" onerror="this.parentNode.remove()">'+
+      '<div style="position:absolute;left:0;right:0;bottom:0;font-size:9px;background:#fffc;padding:1px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(x.from||'')+'</div></div>';}).join('')+'</div>'+
+    (!WP.busy&&!list.length?'<div class="hint" style="margin-top:8px">Nothing found. Share a shop page (eBay, the brand\'s site…) from Lens to Spotted — its photo attaches automatically.</div>':'')+
+    '</div>';
+  var st=$('wp-b')?$('wp-b').scrollTop:0;openModal(h,2);var b=$('wp-b');if(b)b.scrollTop=st;}
+function wpPick(i){var x=WP&&WP.items[i];if(!x)return;toast('Grabbing that photo…',2000);
+  urlToData(x.url).catch(function(){return urlToData(x.thumb);}).then(function(d){return resizeData(d,1000,'png');}).then(function(d){
+    closeModal(2);WP=null;if(!IM)return;studioAdd(d,'Web photo');if(IM.draft)saveItem(true);toast('🖼 Using that photo — your own is kept as Original',3000);})
+  .catch(function(){toast('That site blocks downloading its photo — try another',3500);});}
+
+
+// ════════════ 🎯 HUNTS — stage 1: data model + shop directory helpers ════════════
+// S.hunts[id] = {id,name,size,unit,sku,cond,alias,pmin,pmax,item,cat,best:{price,shop,date},lastRun,finds:[{id,url,price,cond,src,note,date,img}],status:'open'|'got'|'dropped',created,u}
+var HUNT_UNITS=['US M','US W','US GS','UK','EU'];
+function huntNew(o){o=o||{};var it=o.item&&S.items[o.item];
+  return{id:'h_'+gid(),name:o.name||(it?it.name:''),size:o.size||L.huntSize||'',unit:o.unit||L.huntUnit||'US M',sku:o.sku||(it&&it.sku)||'',cond:o.cond||'',alias:o.alias||'',
+    pmin:o.pmin||'',pmax:o.pmax||'',item:o.item||'',cat:o.cat||(it?it.cat:''),best:null,lastRun:'',finds:[],status:'open',created:now()};}
+function huntList(st){return vals(S.hunts||{}).filter(function(h){return!st||h.status===st;}).sort(function(a,b){return(b.u||0)-(a.u||0);});}
+// every shop: directory + my own; dedupe by name
+function huntShops(){var seen={},out=[];SIZE_RUN.shops.concat(L.myShops||[]).forEach(function(x){if(!x||!x.n||seen[x.n])return;seen[x.n]=1;out.push(x);});return out;}
+// one catalog read per Shopify domain (several branches can share one site)
+function huntDomains(){var m={};huntShops().forEach(function(x){if(x.w&&!m[x.w])m[x.w]=x;});SIZE_RUN.retailers.forEach(function(x){if(x.w&&!m[x.w])m[x.w]=x;});return m;}
+// prices: decimal strings as dollars; a whole number ≥1000 with no point = cents; 0/blank = unknown
+function huntPrice(v){if(v==null||v==='')return null;var s=String(v).trim(),n=parseFloat(s.replace(/[^0-9.]/g,''));if(!(n>0))return null;
+  if(!/\./.test(s)&&n>=1000)n=n/100;return Math.round(n*100)/100;}
+function huntMoney(n){return n==null?'—':'$'+(n%1?n.toFixed(2):n);}
+// friendly source name from a URL: known marketplaces, then any directory shop by domain
+var HUNT_HOSTS={'facebook.com':'FB Marketplace','fb.com':'FB Marketplace','ebay.com':'eBay','stockx.com':'StockX','goat.com':'GOAT','grailed.com':'Grailed','mercari.com':'Mercari',
+  'offerup.com':'OfferUp','poshmark.com':'Poshmark','craigslist.org':'Craigslist','flightclub.com':'Flight Club','stadiumgoods.com':'Stadium Goods','kickscrew.com':'KicksCrew','depop.com':'Depop','instagram.com':'Instagram'};
+function huntSrc(u){var h='';try{h=new URL(u).hostname.replace(/^www\.|^m\./,'');}catch(e){return'';}
+  for(var k in HUNT_HOSTS)if(h===k||h.slice(-k.length-1)==='.'+k)return HUNT_HOSTS[k];
+  var hit=huntShops().concat(SIZE_RUN.retailers).find(function(x){return x.w&&(h===x.w||h.slice(-x.w.length-1)==='.'+x.w);});return hit?hit.n:h;}
+// recompute best from catalog best + logged finds
+function huntBest(h){var b=h.catBest||null;(h.finds||[]).forEach(function(f){var p=huntPrice(f.price);if(p!=null&&(!b||p<b.price))b={price:p,shop:f.src||huntSrc(f.url),date:f.date,find:f.id};});return b;}
+
+function huntAddShop(){var n=prompt('Shop name');if(!n)return;var w=(prompt('Its website domain if it\'s a Shopify store (e.g. sneakerkingsmd.com) — or leave blank')||'').trim().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
+  var ar=(prompt('Area: DC, MD, VA, or SHIP (ships nationwide)','SHIP')||'SHIP').trim().toUpperCase();var ship=ar==='SHIP'?(prompt('Shipping terms (optional)','')||''):'';
+  L.myShops=(L.myShops||[]).concat([{n:n.trim(),w:w||undefined,ar:ar,ship:ship||undefined,mine:1}]);svL();openSettings('hunts');toast('Added '+n);}
+// ════════════ 🎯 HUNTS — stage 2: catalog read ════════════
+var HUNT_PROXY_DEFAULT='https://frosty-boat-3b74.jcomarz.workers.dev';
+function _proxBase(){return(L.corsProxy||HUNT_PROXY_DEFAULT).trim();}
+// the proxy's URL format is detected once and remembered: base?url=<enc> · base?<enc> · base/<raw>
+function _proxUrl(u,fmt){var b=_proxBase();if(/[=?]$/.test(b))return b+encodeURIComponent(u);b=b.replace(/\/+$/,'');
+  return fmt==='p'?b+'/?'+encodeURIComponent(u):fmt==='raw'?b+'/'+u:b+'/?url='+encodeURIComponent(u);}
+function _jsonGet(u,signal){return fetch(u,{signal:signal}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(t){return JSON.parse(t);});}
+function huntFetchJSON(u,signal){
+  return _jsonGet(u,signal).catch(function(e){if(signal&&signal.aborted)throw e;
+    var fmts=L.proxyFmt?[L.proxyFmt]:['q','p','raw'],i=0;
+    var next=function(){if(i>=fmts.length)return Promise.reject(new Error('blocked'));var f=fmts[i++];
+      return _jsonGet(_proxUrl(u,f),signal).then(function(j){if(!L.proxyFmt&&!/[=?]$/.test(_proxBase())){L.proxyFmt=f;svL();}return j;},function(er){if(signal&&signal.aborted)throw er;return next();});};
+    return next();});
+}
+var HUNT_STOP=/^(air|nike|jordan|retro|og|high|low|mid|sb|the|mens|men's|womens|women's|wmns|gs|ps|td|kids|sneakers?|shoes?|adidas|new|balance|converse|vans|asics|puma|reebok|yeezy|boost|chuck|taylor|all|star|\d+(\.\d+)?|\(\d{4}\)|\d{4}|og|sp|qs|x)$/i;
+function huntNick(name){var t=String(name||'').replace(/[()"']/g,' ').split(/\s+/).filter(function(w){return w&&!HUNT_STOP.test(w);});return t.slice(0,2).join(' ').toLowerCase();}
+function huntAliases(h){return String(h.alias||'').split(/[,;\n]+/).map(function(a){return a.trim().toLowerCase();}).filter(Boolean);}
+function huntQueries(h){var q=[],a=huntAliases(h),n=huntNick(h.name);q.push(a[0]||n||String(h.name||'').split(/\s+/).slice(0,3).join(' '));if(h.sku&&q.indexOf(h.sku)<0)q.push(h.sku);return q.filter(Boolean);}
+// rule 2: keep a product only if title/handle has the SKU, the nickname, or an alias (multi-word aliases: every word)
+function huntTitleOK(h,p){var t=(p.title+' '+(p.handle||'')).toLowerCase().replace(/[-_]/g,' '),sku=String(h.sku||'').toLowerCase();
+  if(sku&&(t.indexOf(sku)>=0||t.indexOf(sku.replace(/-/g,' '))>=0))return true;
+  var keys=huntAliases(h);var n=huntNick(h.name);if(n)keys.push(n);
+  return keys.some(function(k){var ws=k.split(/\s+/).filter(Boolean);return ws.length&&ws.every(function(w){return t.indexOf(w)>=0;});});}
+// rule 3: tolerant size match against variant titles ("10.5", "10.5M", "8.5M / 10W", "US 10.5")
+function huntSizeOK(h,vt){var want=parseFloat(h.size);if(!(want>0))return false;var L2={'US M':'M','US W':'W','US GS':'Y'}[h.unit]||'';
+  return String(vt||'').toUpperCase().replace(/\s+/g,'').split(/[\/|,]/).some(function(part){part=part.replace(/^(US|UK|EU|MENS|WOMENS|SIZE)/,'');
+    var m=/^(\d+(?:\.\d+)?)([MWY]?)/.exec(part);if(!m||parseFloat(m[1])!==want)return false;return!m[2]||!L2||m[2]===L2;});}
+var HUNT_RES={};// id -> {at, rows, blocked, done, total} — results live in memory only
+function huntRun(id){
+  var h=S.hunts[id];if(!h)return;var doms=huntDomains(),keys=Object.keys(doms),qs=huntQueries(h);
+  var R={at:Date.now(),rows:[],blocked:[],done:0,total:keys.length,running:true,q:qs};HUNT_RES[id]=R;
+  var ac=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ac)ac.abort();},16000);
+  huntLocate();if(HV&&HV.id===id)rHunt();
+  var seen={};
+  Promise.all(keys.map(function(d){var shop=doms[d];
+    return Promise.all(qs.map(function(q){var u='https://'+d+'/search/suggest.json?q='+encodeURIComponent(q)+'&resources[type]=product&resources[limit]=10&resources[options][unavailable_products]=last';
+        return huntFetchJSON(u,ac&&ac.signal).then(function(j){return((j.resources||{}).results||{}).products||[];});}))
+      .then(function(lists){[].concat.apply([],lists).forEach(function(p){var key=d+'|'+(p.handle||p.title);if(seen[key])return;seen[key]=1;R.rows.push(huntRow(h,d,shop,p));});})
+      .catch(function(){R.blocked.push(d);})
+      .then(function(){R.done++;if(HV&&HV.id===id)debounce('hrun',rHunt,250);});}))
+  .then(function(){clearTimeout(tm);R.running=false;huntSettle(id);if(HV&&HV.id===id)rHunt();else render();});
+}
+function huntRow(h,d,shop,p){var vs=p.variants||[],mine=vs.filter(function(v){return huntSizeOK(h,v.title);});
+  var mv=mine.find(function(v){return v.available;})||mine[0];
+  var price=huntPrice(mv&&mv.price)||huntPrice(p.price)||huntPrice(p.price_min);
+  var img=p.image||(p.featured_image&&(p.featured_image.url||p.featured_image))||'';if(img&&/^\/\//.test(img))img='https:'+img;
+  return{d:d,shop:shop,title:p.title||'',url:/^https?:/.test(p.url||'')?p.url:'https://'+d+(p.url||'/products/'+p.handle),img:img,price:price,
+    sizeHit:mine.length>0,avail:!!(mv&&mv.available),anyAvail:p.available!==false,ok:huntTitleOK(h,p),
+    sizes:vs.filter(function(v){return v.available;}).map(function(v){return String(v.title).split('/')[0].trim();}).slice(0,14)};}
+// cheapest confirmed in my size this run; best is the cheapest ever (catalog or logged find)
+function huntSettle(id){var h=S.hunts[id],R=HUNT_RES[id];if(!h||!R)return;var x=clone(h),cheap=null;
+  R.rows.forEach(function(r){if(r.ok&&r.avail&&r.price!=null&&(!cheap||r.price<cheap.price))cheap={price:r.price,shop:r.shop.n,date:tod(),url:r.url};});
+  var before=x.best?x.best.price:null;
+  if(cheap&&(!x.catBest||cheap.price<x.catBest.price))x.catBest=cheap;
+  x.lastRun=tod();x.lastCheap=cheap;x.best=huntBest(x);put('hunts',x);
+  R.beat=cheap&&before!=null&&cheap.price<before;R.cheap=cheap;
+  if(R.beat)toast('🎯 New best: '+huntMoney(cheap.price)+' at '+cheap.shop,5000);}
+// location for "Nearest": memory only, never saved
+var HUNT_LOC=null;
+function huntLocate(){if(HUNT_LOC||!navigator.geolocation)return;navigator.geolocation.getCurrentPosition(function(p){HUNT_LOC={lat:p.coords.latitude,lng:p.coords.longitude};if(HV)rHunt();},function(){},{maximumAge:600000,timeout:15000});}
+function _hav(a,b,c,d){var R=3958.8,r=Math.PI/180,x=Math.sin((c-a)*r/2),y=Math.sin((d-b)*r/2);return 2*R*Math.asin(Math.sqrt(x*x+Math.cos(a*r)*Math.cos(c*r)*y*y));}
+// nearest branch of the shop that owns this domain
+function huntMiles(d){if(!HUNT_LOC)return null;var best=null;huntShops().forEach(function(x){if(x.w===d&&x.la!=null){var m=_hav(HUNT_LOC.lat,HUNT_LOC.lng,x.la,x.lo);if(best==null||m<best)best=m;}});return best;}
+
+// ════════════ 🎯 HUNTS — stage 3: UI ════════════
+function viewHunts(){
+  var open=huntList('open'),rest=huntList().filter(function(h){return h.status!=='open';});
+  var h='<div class="row" style="gap:6px;margin-bottom:10px"><button class="btn btn-p" style="flex:1;padding:12px" onclick="huntCreate()">＋ New hunt</button><button class="btn btn-s" style="flex:1;padding:12px" onclick="huntFromPick()">🏷 From my items</button></div>';
+  if(!open.length)h+='<div class="empty"><div class="big">🎯</div>Looking for a pair? Start a hunt — name, size, and Spotted checks '+Object.keys(huntDomains()).length+' shop catalogs and remembers the best price it has ever seen.<br><br>Tip: open any item and tap <b>🎯 Hunt</b>.</div>';
+  h+=open.map(huntRowHTML).join('');
+  if(rest.length)h+='<details style="margin-top:12px"><summary class="m-lbl">Done ('+rest.length+')</summary>'+rest.map(huntRowHTML).join('')+'</details>';
+  return h;}
+function _huntThumb(h){var it=h.item&&S.items[h.item];var k=it?itemThumb(it):'';return k?imgHTML(k,'thumb'):'<div class="thumb">🎯</div>';}
+function huntRowHTML(h){var R=HUNT_RES[h.id],b=h.best;
+  return'<div class="li" onclick="openHunt(\''+h.id+'\')">'+_huntThumb(h)+'<div class="grow"><div class="t">'+(h.status==='got'?'✓ ':h.status==='dropped'?'✕ ':'')+esc(h.name||'Untitled')+' <span class="hint">· '+esc(h.size||'?')+' '+esc(h.unit||'')+'</span></div>'+
+    '<div class="s">'+(b?'best <b>'+huntMoney(b.price)+'</b> · '+esc(b.shop||'')+' · '+fmtDate(b.date):'no price yet')+(h.lastRun?' · checked '+fmtDate(h.lastRun):'')+'</div></div>'+
+    (h.status==='open'?'<button class="btn btn-s btn-sm" onclick="event.stopPropagation();openHunt(\''+h.id+'\',1)">'+(R&&R.running?'⏳':'▶ Run')+'</button>':'')+'</div>';}
+function huntCreate(o){var h=huntNew(o);put('hunts',h);openHunt(h.id);}
+function huntFromPick(){openItemPicker(function(id){huntFromItem(id);},{title:'Hunt for which item?'});}
+// an item already knows its name, style code and StockX link — that's the search
+function huntFromItem(iid){var it=S.items[iid];if(!it)return;
+  var ex=huntList('open').find(function(h){return h.item===iid;});if(ex){closeModal(2);closeModal(1);IV=null;return openHunt(ex.id);}
+  var sku=it.sku||((/style code:?\s*([A-Z0-9][A-Z0-9\-]{4,})/i.exec(it.notes||'')||[])[1])||'';
+  var h=huntNew({item:iid,name:it.name,cat:it.cat,sku:sku.toUpperCase(),alias:huntNick(it.name)});put('hunts',h);
+  var x=clone(it);x.huntId=h.id;put('items',x);closeModal(2);closeModal(1);IV=null;openHunt(h.id,1);}
+var HV=null;
+function openHunt(id,run){if(!S.hunts[id])return;HV={id:id,sort:L.huntSort||'stock',mine:L.huntMine!==false,filt:L.huntFilt!==false};
+  if(L.tab!=='hunts'){L.tab='hunts';svL();render();}rHunt();if(run)setTimeout(function(){_hvCap();huntRun(id);},100);}
+function _hvCap(){var h=HV&&S.hunts[HV.id];if(!h)return;var x=clone(h),ch=false;
+  ['name','size','sku','alias','pmin','pmax'].forEach(function(k){var e=$('hv-'+k);if(e&&e.value!==(h[k]||'')){x[k]=k==='sku'?e.value.trim().toUpperCase():e.value;ch=true;}});
+  var u=$('hv-unit');if(u&&u.value!==h.unit){x.unit=u.value;ch=true;}var c=$('hv-cond');if(c&&c.value!==(h.cond||'')){x.cond=c.value;ch=true;}
+  if(ch){if(x.size)L.huntSize=x.size;L.huntUnit=x.unit;svL();put('hunts',x);}}
+function huntClose(){_hvCap();var t=L.linkTarget;if(t&&t.kind==='hunt'&&HV&&t.id===HV.id){L.linkTarget=null;svL();}closeModal(1);HV=null;render();}
+function rHunt(){
+  var h=HV&&S.hunts[HV.id];if(!h){closeModal(1);HV=null;return;}var R=HUNT_RES[h.id],it=h.item&&S.items[h.item];
+  var tg=linkTargetActive(),aimed=tg&&tg.kind==='hunt'&&tg.id===h.id;
+  var inp=function(k,ph,st){return'<input class="m-in" id="hv-'+k+'" placeholder="'+ph+'" value="'+esc(h[k]||'')+'" style="'+(st||'')+'" onchange="_hvCap()">';};
+  var x='<div class="mo-h"><h3 style="flex:1;min-width:0">🎯 '+esc(h.name||'New hunt')+'</h3><button class="icon-btn" title="Delete" onclick="huntDelete()">🗑️</button><button class="icon-btn" onclick="huntClose()">✕</button></div><div class="mo-b" id="hv-b">';
+  x+='<div class="row" style="gap:8px;align-items:center">'+_huntThumb(h)+'<div style="flex:1;min-width:0">'+inp('name','Shoe name','width:100%')+'</div></div>';
+  x+='<div class="row" style="gap:6px;margin-top:6px">'+inp('size','Size','width:70px')+'<select class="m-in" id="hv-unit" style="width:auto" onchange="_hvCap()">'+HUNT_UNITS.map(function(u){return'<option'+(h.unit===u?' selected':'')+'>'+u+'</option>';}).join('')+'</select>'+
+    inp('sku','Style code','flex:1;min-width:0')+'</div>';
+  x+='<div class="row" style="gap:6px;margin-top:6px">'+inp('alias','What sellers type: grape, fresh prince…','flex:1;min-width:0')+'</div>';
+  x+='<div class="row" style="gap:6px;margin-top:6px;align-items:center">'+inp('pmin','Min $','width:70px')+inp('pmax','Max $','width:70px')+'<select class="m-in" id="hv-cond" style="flex:1" onchange="_hvCap()"><option value="">Any condition</option><option value="new"'+(h.cond==='new'?' selected':'')+'>New</option><option value="used"'+(h.cond==='used'?' selected':'')+'>Used</option></select></div>';
+  // best
+  var b=h.best;x+='<div class="sec" style="margin-top:10px;padding:10px"><div style="font-size:13px">'+(b?'🏆 Best I know: <b style="font-size:17px">'+huntMoney(b.price)+'</b> · '+esc(b.shop||'')+' · '+fmtDate(b.date):'🏆 No price yet in size '+esc(h.size||'?'))+'</div>'+
+    (h.lastCheap?'<div class="hint">Last check ('+fmtDate(h.lastRun)+'): cheapest in your size '+huntMoney(h.lastCheap.price)+' at '+esc(h.lastCheap.shop)+'</div>':'')+
+    (R&&R.beat?'<div style="color:var(--good);font-weight:700;margin-top:4px">⬇ Beat your best!</div>':'')+'</div>';
+  // run
+  x+='<button class="btn btn-p btn-block" style="margin-top:8px;padding:12px" '+(R&&R.running?'disabled':'')+' onclick="_hvCap();huntRun(\''+h.id+'\')">'+(R&&R.running?'⏳ Checking '+R.done+'/'+R.total+' shops…':'▶ Check '+Object.keys(huntDomains()).length+' shop catalogs')+'</button>';
+  if(R)x+=huntResultsHTML(h,R);
+  // finds
+  x+='<div class="m-lbl" style="margin-top:14px">📌 Finds <span class="r">places the check can\'t read</span></div>';
+  x+=(h.finds||[]).map(function(f){return'<div class="li" style="cursor:default">'+(f.img?imgHTML(f.img,'thumb'):'<div class="thumb">📌</div>')+'<div class="grow"><div class="t">'+huntMoney(huntPrice(f.price))+' · '+esc(f.src||huntSrc(f.url))+(f.cond?' · '+esc(f.cond):'')+'</div><div class="s">'+fmtDate(f.date)+(f.note?' · '+esc(f.note):'')+'</div></div>'+
+    (f.url?'<button class="btn btn-g btn-sm" onclick="openLink(\''+esc(jsq(f.url))+'\',\'web\')">🔗</button>':'')+'<button class="btn btn-g btn-sm" onclick="huntFindEdit(\''+f.id+'\')">✏️</button></div>';}).join('')||'<div class="hint">None yet.</div>';
+  x+='<div class="row" style="gap:6px;margin-top:6px"><button class="btn btn-s btn-sm" onclick="huntFindEdit()">📋 Log a find</button>'+
+    '<button class="btn btn-s btn-sm" style="'+(aimed?'background:var(--good);color:#fff':'')+'" onclick="huntAim()">'+(aimed?'🎯 Shares land here (stop)':'📎 Share listings here')+'</button></div>';
+  if(aimed)x+='<div class="hint">Share a listing link from Chrome, eBay, Marketplace… to Spotted — it lands here as a find and asks the price.</div>';
+  // elsewhere
+  x+=huntElsewhereHTML(h);
+  // status
+  x+='<div class="m-lbl" style="margin-top:14px">Status</div><div class="row" style="gap:6px">'+[['open','🎯 Hunting'],['got','✓ Got it'],['dropped','✕ Dropped']].map(function(o){return'<button class="btn btn-sm '+(h.status===o[0]?'btn-p':'btn-s')+'" onclick="huntStatus(\''+o[0]+'\')">'+o[1]+'</button>';}).join('')+'</div>';
+  if(it)x+='<div class="hint" style="margin-top:4px">For <a onclick="huntClose();openItemView(\''+it.id+'\')" style="text-decoration:underline">'+esc(it.name)+'</a></div>';
+  x+='</div>';
+  var st=$('hv-b')?$('hv-b').scrollTop:0;openModal(x,1);var bb=$('hv-b');if(bb)bb.scrollTop=st;}
+function huntResultsHTML(h,R){
+  var rows=R.rows.filter(function(r){return(!HV.filt||r.ok)&&(!HV.mine||r.sizeHit);});
+  var pmin=huntPrice(h.pmin),pmax=huntPrice(h.pmax);if(pmin||pmax)rows=rows.filter(function(r){return r.price==null||((!pmin||r.price>=pmin)&&(!pmax||r.price<=pmax));});
+  var mi=function(r){var m=huntMiles(r.d);return m==null?(r.shop.ar==='SHIP'?9e4:9e3):m;},pr=function(r){return r.price==null?1e9:r.price;};
+  rows.sort(HV.sort==='cheap'?function(a,b){return pr(a)-pr(b);}:HV.sort==='near'?function(a,b){return mi(a)-mi(b)||pr(a)-pr(b);}:function(a,b){return(b.avail-a.avail)||(mi(a)-mi(b))||(pr(a)-pr(b));});
+  var chip=function(k,v,l){return'<button class="chip'+(HV[k]===v?' on':'')+'" onclick="HV.'+k+'='+JSON.stringify(v).replace(/"/g,'\'')+';L.hunt'+k.charAt(0).toUpperCase()+k.slice(1)+'=HV.'+k+';svL();rHunt()">'+l+'</button>';};
+  var x='<div class="chips" style="margin-top:10px;flex-wrap:wrap">'+chip('sort','stock','In stock')+chip('sort','cheap','Cheapest')+chip('sort','near','Nearest')+'</div>'+
+    '<div class="chips" style="flex-wrap:wrap">'+chip('mine',!HV.mine,HV.mine?'✓ Only size '+esc(h.size):'All sizes')+chip('filt',!HV.filt,HV.filt?'✓ Title filter':'Title filter off')+'</div>';
+  x+='<div class="hint">Searched “'+esc(R.q.join('” + “'))+'” · '+rows.length+' match'+(rows.length===1?'':'es')+(R.running?' so far':'')+'</div>';
+  x+=rows.slice(0,60).map(function(r){var m=huntMiles(r.d);
+    return'<div class="li" onclick="openLink(\''+esc(jsq(r.url))+'\',\'web\')">'+(r.img?'<img class="thumb" src="'+esc(r.img)+'" referrerpolicy="no-referrer" loading="lazy">':'<div class="thumb">👟</div>')+
+      '<div class="grow"><div class="t" style="white-space:normal">'+esc(r.title)+'</div><div class="s">'+esc(r.shop.n)+' · '+(m!=null?m.toFixed(m<10?1:0)+' mi':r.shop.ar==='SHIP'?'🚚 '+esc(r.shop.ship||'ships'):esc(r.shop.ar||''))+'</div>'+
+      '<div class="s" style="color:'+(r.avail?'var(--good)':'var(--inkFaint)')+'">'+(r.sizeHit?(r.avail?'✓ '+esc(h.size)+' in stock':esc(h.size)+' sold out'):(r.sizes.length?'sizes: '+esc(r.sizes.join(', ')):'no sizes listed'))+'</div></div>'+
+      '<div style="text-align:right"><b>'+huntMoney(r.price)+'</b><br><button class="btn btn-g btn-sm" title="Save as a find" onclick="event.stopPropagation();huntSaveRow(\''+esc(jsq(r.url))+'\','+(r.price==null?'null':r.price)+',\''+esc(jsq(r.shop.n))+'\')">📌</button></div></div>';}).join('');
+  if(!R.running&&R.blocked.length)x+='<details style="margin-top:6px"><summary class="hint">'+R.blocked.length+' shop'+(R.blocked.length===1?'':'s')+' couldn\'t be read — search them yourself</summary><div class="chips" style="flex-wrap:wrap">'+
+    R.blocked.map(function(d){var s=huntDomains()[d];return'<button class="chip" onclick="openLink(\'https://'+d+'/search?q='+encodeURIComponent(huntQueries(h)[0]||'')+'\',\'web\')">'+esc(s?s.n:d)+'</button>';}).join('')+'</div></details>';
+  return x;}
+function huntElsewhereHTML(h){var q=huntQueries(h)[0]||h.name||'',full=h.sku||h.name||q,size=h.size||'';
+  var fill=function(u,qq){return u.replace('{q}',encodeURIComponent(qq)).replace('{size}',encodeURIComponent(size));};
+  var fbq=[];huntAliases(h).concat([huntNick(h.name),h.sku]).forEach(function(a){a=String(a||'').trim();if(a&&fbq.indexOf(a)<0)fbq.push(a);});
+  var city=L.fbCity||'dc',pm=huntPrice(h.pmin),px=huntPrice(h.pmax);
+  var fbu=function(a){return'https://www.facebook.com/marketplace/'+encodeURIComponent(city)+'/search?query='+encodeURIComponent(a)+(pm?'&minPrice='+pm:'')+(px?'&maxPrice='+px:'')+'&sortBy=price_ascend&exact=true';};
+  var x='<div class="m-lbl" style="margin-top:14px">📘 FB Marketplace <span class="r">no size filter — search short</span></div>'+fbq.slice(0,4).map(function(a){return'<div class="row" style="gap:6px;align-items:center;padding:2px 0"><span style="flex:1;font-size:13px">“'+esc(a)+'”</span><button class="btn btn-g btn-sm" onclick="copyText(\''+esc(jsq(a))+'\')">Copy</button><button class="btn btn-s btn-sm" onclick="openLink(\''+esc(jsq(fbu(a)))+'\',\'web\')">Open</button></div>';}).join('');
+  x+='<details style="margin-top:8px"><summary class="m-lbl">🛒 Marketplaces &amp; retailers</summary><div class="chips" style="flex-wrap:wrap">'+
+    SIZE_RUN.marketplaces.map(function(m){return'<button class="chip" onclick="openLink(\''+esc(jsq(fill(m.u,full)))+'\',\'web\')">'+esc(m.n)+'</button>';}).join('')+
+    SIZE_RUN.retailers.map(function(m){return'<button class="chip" onclick="openLink(\''+esc(jsq(fill(m.u,full)))+'\',\'web\')">'+esc(m.n)+'</button>';}).join('')+'</div></details>';
+  return x;}
+function copyText(t){try{navigator.clipboard.writeText(t).then(function(){toast('Copied “'+t+'”');},function(){prompt('Copy this',t);});}catch(e){prompt('Copy this',t);}}
+function huntAim(){var h=S.hunts[HV.id],t=linkTargetActive();if(t&&t.kind==='hunt'&&t.id===h.id){L.linkTarget=null;svL();return rHunt();}
+  L.linkTarget={id:h.id,kind:'hunt',at:Date.now()};svL();toast('Share listing links to Spotted — they land on this hunt',4000);rHunt();}
+function huntSaveRow(url,price,shop){var h=clone(S.hunts[HV.id]);h.finds=h.finds||[];if(h.finds.some(function(f){return f.url===url;}))return toast('Already saved');
+  h.finds.push({id:'f_'+gid(),url:url,price:price==null?'':String(price),cond:'',src:shop,note:'',date:tod()});h.best=huntBest(h);put('hunts',h);rHunt();toast('📌 Saved');}
+// log a find: paste URL · price · condition · note · source from the URL
+function huntFindEdit(fid,pre){_hvCap();var h=S.hunts[HV.id],f=fid?(h.finds||[]).find(function(x){return x.id===fid;}):null;pre=pre||{};
+  window._HF={id:fid||'',url:f?f.url:(pre.url||''),price:f?f.price:'',cond:f?f.cond:(h.cond||''),note:f?f.note:(pre.note||''),src:f?f.src:(pre.url?huntSrc(pre.url):'')};
+  var F=window._HF;
+  var x='<div class="mo-h"><h3>📌 '+(fid?'Edit find':'Log a find')+'</h3><button class="icon-btn" onclick="closeModal(3)">✕</button></div><div class="mo-b">'+
+    '<div class="row" style="gap:6px"><input class="m-in" id="hf-url" placeholder="Listing link (long-press → Paste)" value="'+esc(F.url)+'" style="flex:1;min-width:0" oninput="var s=huntSrc(this.value);if(s)$(\'hf-src\').value=s"><button class="btn btn-s btn-sm" onclick="huntPasteUrl()">📋</button></div>'+
+    '<div class="row" style="gap:6px;margin-top:6px"><input class="m-in" id="hf-price" inputmode="decimal" placeholder="Price $" value="'+esc(F.price||'')+'" style="width:100px"><select class="m-in" id="hf-cond" style="flex:1"><option value="">Condition?</option><option'+(F.cond==='new'?' selected':'')+' value="new">New</option><option'+(F.cond==='used'?' selected':'')+' value="used">Used</option></select></div>'+
+    '<input class="m-in" id="hf-src" placeholder="Where (auto from link)" value="'+esc(F.src||'')+'" style="margin-top:6px">'+
+    '<textarea class="m-in" id="hf-note" placeholder="Note — seller, size confirmed, pickup…" style="margin-top:6px">'+esc(F.note||'')+'</textarea></div>'+
+    '<div class="mo-f">'+(fid?'<button class="btn btn-s" style="color:var(--bad)" onclick="huntFindDel(\''+fid+'\')">🗑</button>':'')+'<button class="btn btn-s" onclick="closeModal(3)">Cancel</button><button class="btn btn-p" onclick="huntFindSave()">Save</button></div>';
+  openModal(x,3);setTimeout(function(){var e=$(pre.url?'hf-price':'hf-url');if(e)e.focus();},80);}
+function huntPasteUrl(){try{navigator.clipboard.readText().then(function(t){var sp=linkShareParse(t||'');if(!sp.url)return toast('Nothing to paste — long-press the box → Paste',3500);$('hf-url').value=sp.url;$('hf-src').value=huntSrc(sp.url);},function(){toast('Long-press the box → Paste',3000);});}catch(e){toast('Long-press the box → Paste',3000);}}
+function huntFindSave(){var h=clone(S.hunts[HV.id]),F=window._HF;h.finds=h.finds||[];
+  var o={id:F.id||'f_'+gid(),url:$('hf-url').value.trim(),price:$('hf-price').value.trim(),cond:$('hf-cond').value,src:$('hf-src').value.trim()||huntSrc($('hf-url').value),note:$('hf-note').value.trim(),date:F.id?((h.finds.find(function(x){return x.id===F.id;})||{}).date||tod()):tod()};
+  if(!o.url&&!o.price)return toast('Add a link or a price');
+  var i=h.finds.findIndex(function(x){return x.id===o.id;});if(i>=0)h.finds[i]=Object.assign(h.finds[i],o);else h.finds.push(o);
+  var was=h.best?h.best.price:null;h.best=huntBest(h);put('hunts',h);closeModal(3);rHunt();
+  var p=huntPrice(o.price);toast(p!=null&&(was==null||p<was)?'🏆 New best: '+huntMoney(p)+' at '+o.src:'📌 Saved',3000);}
+function huntFindDel(fid){var h=clone(S.hunts[HV.id]);h.finds=(h.finds||[]).filter(function(f){return f.id!==fid;});h.best=huntBest(h);put('hunts',h);closeModal(3);rHunt();}
+function huntDelete(){if(!confirm('Delete this hunt?'))return;var id=HV.id,h=S.hunts[id];if(h&&h.item&&S.items[h.item]&&S.items[h.item].huntId===id){var it=clone(S.items[h.item]);delete it.huntId;put('items',it);}del('hunts',id);huntClose();}
+// ✓ got it → make (or link) the item
+function huntStatus(st){_hvCap();var h=clone(S.hunts[HV.id]);h.status=st;put('hunts',h);
+  if(st==='got'&&!(h.item&&S.items[h.item])&&confirm('Add “'+h.name+'” to your items?')){var b=h.best;
+    var it={id:'it_'+gid(),name:h.name||'Untitled',cat:h.cat||'',notes:[h.sku?'Style code: '+h.sku:'',b?'Got it · best seen '+huntMoney(b.price)+' at '+b.shop:''].filter(Boolean).join('\n'),folders:[],traits:{},imgs:[],img:'',links:[],huntId:h.id,created:now()};
+    var bf=b&&b.find&&(h.finds||[]).find(function(f){return f.id===b.find;});if(bf&&bf.url)it.links=[{url:bf.url}];
+    put('items',it);h.item=it.id;put('hunts',h);huntClose();openItemView(it.id);return toast('✓ Added to your items',2500);}
+  rHunt();}
+// a link shared while a hunt is waiting → a find (asks the price)
+function huntFromShare(hid,raw){var sp=linkShareParse(raw);if(!sp.url)return false;L.linkTarget={id:hid,kind:'hunt',at:Date.now()};svL();
+  setTimeout(function(){openHunt(hid);huntFindEdit(null,{url:sp.url,note:sp.name||''});},400);return true;}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
