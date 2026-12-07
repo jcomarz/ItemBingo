@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.48';
+var APP_VERSION='v2.49';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -1241,7 +1241,7 @@ function render(){
   var me=person(L.me)||peopleList()[0]||{name:'?',color:'#999'};
   var sc=document.querySelector('.content');var y=window.scrollY;
   var tabs=[['items','🏷️','Items'],['lib','📚','Library'],['cal','📅','Calendar'],['bingo','🎱','Bingo']];
-  var h='<div class="topbar"><div class="brand">Spotted<small>'+APP_VERSION+'</small></div><div class="spacer"></div>'+
+  var h='<div class="topbar"><div class="brand">Spotted<small onclick="appUpdateCheck(true)" title="Check for update">'+APP_VERSION+'</small></div><div class="spacer"></div>'+
     '<button class="me-pill" onclick="cycleMe()" title="Who is spotting on this phone">'+pdot(me.id)+esc(me.name)+'</button>'+
     trayBadgeHTML()+'<span class="sync-dot" id="sync-dot" onclick="syncTap()"></span>'+
     '<button class="icon-btn" title="Light / dark" onclick="toggleTheme()">◐</button>'+
@@ -2341,7 +2341,9 @@ function boot(){
       start();
     });
   }else start();
-  if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(function(){});
+  if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').then(function(r){try{r.update();}catch(e){}}).catch(function(){});
+  setTimeout(function(){appUpdateCheck();},4000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)appUpdateCheck();});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden'){if(_svTimer){clearTimeout(_svTimer);_svNow();}if(_fbWT){clearTimeout(_fbWT);fbFlush();}}});
   // re-adopt keys after sync delivers meta
   setInterval(adoptSyncedKeys,10000);
@@ -5300,6 +5302,26 @@ function imAI(){var b=$('im-ai');if(b){b.disabled=true;b.textContent='🤖 …';
     if(r.link)imApplyLink(r.link,nm);else{IM.f.name=nm;delete IM.f.mystery;rItem();if(IM.draft)saveItem(true);}
     toast('🤖 '+nm+(r.confidence!=null?' ('+Math.round(r.confidence*100)+'%)':'')+((r.alts||[]).length?' · or: '+r.alts.slice(0,2).join(' / '):''),6000);
   }).catch(function(e){toast('🤖 '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,140),5000);if(IM)rItem();});});}
+
+
+// ── 🔄 new version on GitHub? (checked on open and whenever the app comes back to the foreground, at most every 5 min) ──
+var _updAt=0;
+function appUpdateCheck(force){
+  if(location.protocol==='file:'||(!force&&Date.now()-_updAt<5*60e3))return;_updAt=Date.now();
+  fetch('./index.html?v='+Date.now(),{cache:'no-store'}).then(function(r){return r.ok?r.text():'';}).then(function(t){
+    var m=/var APP_VERSION='([^']+)'/.exec(t||'');if(!m)return force&&toast('Couldn\'t check right now');
+    if(m[1]===APP_VERSION)return force&&toast('✓ You\'re on the latest ('+APP_VERSION+')');
+    if($('upd-bar'))return;var b=document.createElement('div');b.id='upd-bar';
+    b.style.cssText='position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:9998;background:var(--ink);color:var(--paper);border-radius:12px;padding:10px 12px;display:flex;align-items:center;gap:10px;font-size:14px;box-shadow:0 6px 18px #0005';
+    b.innerHTML='<span style="flex:1">🔄 Spotted '+esc(m[1])+' is out (you have '+esc(APP_VERSION)+')</span><button class="btn btn-sm" style="background:var(--paper);color:var(--ink)" onclick="appUpdateNow()">Update</button><button class="btn btn-sm btn-g" style="color:var(--paper)" onclick="this.parentNode.remove()">Later</button>';
+    document.body.appendChild(b);
+  }).catch(function(){if(force)toast('Couldn\'t check — offline?');});
+}
+function appUpdateNow(){try{_svNow();}catch(e){}
+  var go=function(){location.replace(location.pathname+'?u='+Date.now());};
+  if(!('caches' in window))return go();
+  caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return/^ib-v/.test(k);}).map(function(k){return caches.delete(k);}));})
+    .then(function(){return navigator.serviceWorker&&navigator.serviceWorker.getRegistration?navigator.serviceWorker.getRegistration():null;}).then(function(r){if(r)return r.update();}).then(go,go);}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
