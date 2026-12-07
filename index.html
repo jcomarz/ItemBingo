@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.45';
+var APP_VERSION='v2.48';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -357,7 +357,7 @@ var DEFAULT_PROMPT='Turn this photo into a clean e-commerce product photo of the
 '- Remove the background, hands, hangers, people, tags and clutter. Place the item centered on a pure white (#FFFFFF) seamless background with soft, even studio lighting and a faint natural shadow.\n'+
 '- Keep the item exactly as it is: same colors, prints, logos, text, stitching, materials and proportions. Do not redesign, restyle or add anything.\n'+
 '- Clothing (shirts, tees, hoodies, jackets, sweaters, pants, jeans, shorts, dresses): show it laid perfectly flat, front-facing, neatly smoothed out in its natural garment shape, sleeves/legs straight and symmetrical, like a flat-lay on an online store product page.\n'+
-'- Shoes: clean side profile of a single shoe (or the pair if both are visible). Bags, toys, gadgets and other objects: straight-on 3/4 product angle.\n'+
+'- Shoes: show exactly ONE shoe, the RIGHT shoe, in a clean side profile of its outer side with the toe pointing to the RIGHT of the frame and the heel on the left — even if the photo shows a pair or the left shoe. Bags, toys, gadgets and other objects: straight-on 3/4 product angle.\n'+
 '- Square 1:1 framing with generous white margin around the item. No text, watermark or props.';
 var S={people:{},categories:{},items:{},sightings:{},places:{},cards:{},meta:{},stamps:{},folders:{},refs:{},tray:{},cases:{}};
 var ST_KEY='ib_state';
@@ -874,6 +874,8 @@ function productPrompt(itemName,catId){
   if(c&&c.hint)p+='\n- Category: '+c.name+' — '+c.hint+'.';
   else if(c)p+='\n- Category: '+c.name+'.';
   if(itemName)p+='\n- The item is: '+itemName+'.';
+  // applies even when a custom prompt is saved in Settings
+  p+='\n- If the item is footwear: a single shoe only — the RIGHT shoe — side profile, toe pointing RIGHT, heel left. Never show two shoes.';
   return p;
 }
 function aiProductShot(src,prompt,onProgress){
@@ -1249,7 +1251,7 @@ function render(){
   h+=sessionBannerHTML();
   h+='<div class="content">'+body+'</div>';
   h+='<div class="tabbar">'+tabs.map(function(t){return'<button class="'+(L.tab===t[0]?'on':'')+'" onclick="setTab(\''+t[0]+'\')"><span class="ti">'+t[1]+'</span>'+t[2]+'</button>';}).join('')+'</div>';
-  if(!SEL)h+='<button class="fab fab3" onclick="qgToggle()" title="Quick grab — small preview, keeps only shoe crops">⚡</button><button class="fab fab2" onclick="openFind()" title="Find something you couldn\'t photograph">🔎</button><button class="fab" onclick="quickSpot()">📷 Spot</button>';
+  if(!SEL)h+='<button class="fab fab2" onclick="openFind()" title="Find something you couldn\'t photograph">🔎</button><button class="fab" onclick="qgToggle()" title="Small preview tile — keeps only cropped items">📷 Spot</button>';
   $('app').innerHTML=h;
   hydrate($('app'));syncBadge();
   window.scrollTo(0,y);
@@ -1468,12 +1470,16 @@ function studioHTML(){
     h+='<div class="studio-prev'+(IM.prevWhite?' white':'')+'" id="st-prev"><img id="st-img" alt="">'+(IM.busy?'<div class="studio-busy"><div class="spin"></div><div id="st-busy">'+esc(IM.busy)+'</div></div>':'')+'</div>';
     if(IM.vers.length>1)h+='<div class="ver-row">'+IM.vers.map(function(x,i){return'<button class="ver'+(i===IM.cur?' on':'')+'" onclick="IM.cur='+i+';rItem()"><img data-vi="'+i+'"><small>'+esc(x.label)+'</small></button>';}).join('')+'</div>';
     h+='<div class="tools">'+
-      '<button class="btn btn-p" onclick="studioRun(\'ai\')">✨ Auto remove BG</button>'+
       '<button class="btn btn-p" onclick="studioRun(\'shot\')">🪄 AI product shot</button>'+
-      '<button class="btn btn-s" onclick="studioRun(\'quick\')">⚡ Quick remove</button>'+
-      '<button class="btn btn-s" onclick="studioTouch()">✏️ Touch-up</button>'+
       '<button class="btn btn-s" onclick="studioShare()">📤 Send to AI app</button>'+
       '<button class="btn btn-s" onclick="studioSticker()">🏷️ Sticker preview</button></div>';
+    h+='<div class="m-lbl" style="margin-top:8px">🔎 Identify</div><div class="row" style="gap:6px;flex-wrap:wrap">'+
+      '<button class="btn btn-s btn-sm" onclick="imLens()">🔍 Lens</button>'+
+      '<button class="btn btn-s btn-sm" onclick="imFull()">⛶ Circle to Search</button>'+
+      '<button class="btn btn-s btn-sm" onclick="imStockx()">🔎 StockX</button>'+
+      '<button class="btn btn-s btn-sm" onclick="imPaste()">📋 Paste link</button>'+
+      '<button class="btn btn-s btn-sm" id="im-ai" onclick="imAI()">🤖 AI name</button></div>'+
+      '<div class="hint" style="margin-top:3px">“'+esc(lensWord())+'” is copied for Lens\'s search box.'+(IM.draft?' A link you share back to Spotted lands on this draft.':' Copy the StockX link, then tap 📋.')+'</div>';
     h+='<div class="row" style="margin-top:6px;justify-content:space-between"><span class="hint">Replace:</span>'+
       '<button class="btn btn-g btn-sm" onclick="studioPick(\'cam\')">📷</button><button class="btn btn-g btn-sm" onclick="studioPick(\'gal\')">🖼</button><button class="btn btn-g btn-sm" onclick="studioPick(\'url\')">🔗</button><button class="btn btn-g btn-sm" onclick="studioPick(\'paste\')">📋</button>'+
       '<button class="btn btn-g btn-sm" onclick="IM.prevWhite=!IM.prevWhite;rItem()">'+(IM.prevWhite?'▦ grid':'⬜ white')+'</button>'+
@@ -1540,7 +1546,8 @@ function saveItem(quiet){
       var tid=myIM.trayId||('tr_'+gid()),old=S.tray[tid]?trayDraft(S.tray[tid]):null;
       if(old)[old.img,old.orig].forEach(function(k){if(k&&k!==f.img&&k!==f.orig&&!_imgInUse(k,tid))fbDeleteImage(k);});
       f.created=f.created||now();
-      put('tray',{id:tid,draft:clone(f),sel:S.tray[tid]?S.tray[tid].sel!==false:true,created:S.tray[tid]?S.tray[tid].created:now(),dev:L.me});
+      var tb=S.tray[tid]?clone(S.tray[tid]):{id:tid,sel:true,created:now()};tb.draft=clone(f);tb.dev=L.me;if(tb.sel===undefined)tb.sel=true;
+      put('tray',tb);
       if(quiet){// stay in the editor — just remember what's been stored so the next save doesn't duplicate photos
         myIM.trayId=tid;myIM.addImgs=[];myIM.saving=false;if(v&&f.img){v.k=f.img;}myIM.vers.forEach(function(x){if(x.src&&f.orig)x.k=x.k||f.orig;});
         var st=$('im-autosave');if(st)st.textContent='☁️ Draft saved '+new Date().toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});return;}
@@ -3558,9 +3565,10 @@ function trayList(){return vals(S.tray||{}).sort(function(a,b){return(a.created|
 function trayDraft(t){return t.draft||{id:'it_'+gid(),name:t.name||'',cat:'',img:t.img||'',imgs:[],folders:[],traits:{},notes:t.link?'🔗 '+t.link:'',parent:''};}
 function trayAdd(dataUrl,o){
   o=o||{};
-  return tidyMaybe(dataUrl).then(function(t){return resizeData(t,900,'webp',0.88);}).then(function(d){
+  var origK='';
+  return tidyMaybe(dataUrl).then(function(t){if(t!==dataUrl&&!o.noOrig)return resizeData(dataUrl,1200,'jpeg',0.86).then(function(od){origK=imgSave(od);return t;});return t;}).then(function(t){return resizeData(t,900,'webp',0.88);}).then(function(d){
     var k=imgSave(d);
-    var t={id:'tr_'+gid(),draft:{id:'it_'+gid(),name:o.name||'',cat:'',img:k,imgs:[],folders:[],traits:{},notes:o.link?'🔗 '+o.link:'',parent:''},date:o.date||'',ts:o.ts||null,lat:o.lat!=null?o.lat:null,lng:o.lng!=null?o.lng:null,sel:true,created:now()};
+    var t={id:'tr_'+gid(),draft:{id:'it_'+gid(),name:o.name||'',cat:'',img:k,orig:origK,imgs:[],folders:[],traits:{},notes:o.link?'🔗 '+o.link:'',parent:''},date:o.date||'',ts:o.ts||null,lat:o.lat!=null?o.lat:null,lng:o.lng!=null?o.lng:null,sel:true,created:now()};
     put('tray',t);if(TRY)rTray();else render();return t;
   });
 }
@@ -4268,7 +4276,9 @@ function shareLinkToDraft(raw){
   }else{                                         // plain draft → name + link now, then its StockX photo
     x.draft=trayDraft(x);if(nm)x.draft.name=nm;x.draft.srcTitle=nm;delete x.draft.mystery;
     var ls=itemLinks(x.draft);if(!ls.some(function(l){return l.url===sp.url;}))ls.push({url:sp.url});x.draft.links=ls;delete x.draft.link;put('tray',x);
-    toast('🔗 Linked: '+nm+' · getting its photo…',3000);openTray();bidStockxPhoto(tg.id,nm,sp.url);
+    toast('🔗 Linked: '+nm+' · getting its photo…',3000);
+    if(tg.edit){var tid=tg.id;bidStockxPhoto(tid,nm,sp.url).then(function(){setTimeout(function(){openItemModal(null,{trayId:tid});},200);});}
+    else{openTray();bidStockxPhoto(tg.id,nm,sp.url);}
   }
   return true;
 }
@@ -5116,12 +5126,13 @@ var QG=null;
 function qgToggle(){if(QG)return qgClose();qgOpen();}
 function qgOpen(){
   if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia))return toast('Camera not available in this browser');
-  if(!visionKey()&&!idProvider())return toast('⚡ Quick grab needs a Cloud Vision or Gemini key (Settings) to find the shoes',5000);
+  if(!visionKey()&&!idProvider())return toast('⚡ Quick grab needs a Cloud Vision or Gemini key (Settings) to find items',5000);
   QG={busy:0,fix:null,n:0};
   var el=document.createElement('div');el.id='qg';
   el.innerHTML='<div id="qg-tile" style="position:relative;width:96px;height:128px;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 6px 18px rgba(0,0,0,.35);border:2px solid var(--paper)">'+
     '<video id="qg-v" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>'+
     '<div id="qg-st" style="position:absolute;left:0;right:0;bottom:0;padding:3px 4px;font-size:10px;font-weight:700;color:#fff;background:linear-gradient(#0000,#000a);text-align:center">tap · hold</div></div>'+
+    '<button onclick="qgKindsMenu()" title="What to grab" style="position:absolute;top:-8px;left:-8px;width:26px;height:26px;border-radius:13px;border:none;background:var(--paper);color:var(--ink);font-size:12px;box-shadow:0 1px 4px #0005">⚙</button>'+
     '<button onclick="qgClose()" style="position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:13px;border:none;background:var(--ink);color:var(--paper);font-size:12px">✕</button>';
   el.style.cssText='position:fixed;left:14px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:62;touch-action:none;user-select:none;-webkit-user-select:none';
   document.body.appendChild(el);
@@ -5154,38 +5165,141 @@ function qgPick(fr,want){
   var sc=fr.map(function(c,i){return{c:c,s:qgSharp(c),i:i};}).sort(function(a,b){return b.s-a.s;}),pick=[];
   sc.forEach(function(x){if(pick.length<want&&pick.every(function(p){return Math.abs(p.i-x.i)>2;}))pick.push(x);});
   var at=Date.now(),fix=QG.fix||L.lastLoc||null,frames=pick.map(function(p){return p.c.toDataURL('image/jpeg',0.9);});fr.length=0;
-  QG.busy++;qgStatus('🔍 finding shoes…');
-  frames.reduce(function(pr,d){return pr.then(function(n){return qgShoes(d).then(function(boxes){return qgSave(d,boxes,at,fix).then(function(m){return n+m;});});});},Promise.resolve(0))
-  .then(function(n){if(QG){QG.busy--;QG.n+=n;qgStatus(n?'✓ '+n+' shoe'+(n===1?'':'s'):'no shoes found');setTimeout(function(){if(QG&&!QG.busy)qgStatus('tap · hold');},1800);}
-    toast(n?'⚡ '+n+' shoe crop'+(n===1?'':'s')+' → tray':'⚡ No shoes found — nothing saved',2500);})
+  QG.busy++;qgStatus('🔍 looking…');
+  frames.reduce(function(pr,d){return pr.then(function(n){return qgFind(d).then(function(found){return qgSave(d,found,at,fix).then(function(m){return n+m;});});});},Promise.resolve(0))
+  .then(function(n){if(QG){QG.busy--;QG.n+=n;qgStatus(n?'✓ '+n+' saved':'nothing found');setTimeout(function(){if(QG&&!QG.busy)qgStatus('tap · hold');},1800);}
+    toast(n?'⚡ '+n+' crop'+(n===1?'':'s')+' → tray':'⚡ Nothing found — nothing saved. Get a little closer?',2500);})
   .catch(function(e){if(QG){QG.busy--;qgStatus('tap · hold');}toast('⚡ '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,120),4000);});
 }
-// → [{x0,y0,x1,y1}] normalized
-function qgShoes(d){
-  var SHOE=/shoe|footwear|sneaker|boot|sandal|slipper|clog|high heels/i;
-  if(visionKey()){_visCount();return visionAnnotate(d,[{type:'OBJECT_LOCALIZATION',maxResults:12}]).then(function(r){
-    return(r.localizedObjectAnnotations||[]).filter(function(o){return SHOE.test(o.name)&&(o.score||0)>=0.45&&o.boundingPoly;}).map(function(o){var v=o.boundingPoly.normalizedVertices||[];
-      var xs=v.map(function(p){return p.x||0;}),ys=v.map(function(p){return p.y||0;});return{x0:Math.min.apply(null,xs),y0:Math.min.apply(null,ys),x1:Math.max.apply(null,xs),y1:Math.max.apply(null,ys)};});});}
-  var prov=idProvider();
-  return resizeData(d,1024,'jpeg',0.85).then(function(sm){return new Promise(function(res,rej){
-    (prov==='claude'?_claudeID:_geminiID)('You find footwear in photos. Return ONLY JSON: [{"box_2d":[ymin,xmin,ymax,xmax]}] with coordinates 0-1000, one per visible shoe (a pair worn by one person may be one box). [] if none.','Find the shoes.',[sm],function(e,txt){
-      if(e)return rej(e);var a=[];try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){}
-      res((a||[]).filter(function(o){return o&&o.box_2d&&o.box_2d.length===4;}).map(function(o){var b=o.box_2d;return{x0:b[1]/1000,y0:b[0]/1000,x1:b[3]/1000,y1:b[2]/1000};}));},{noSearch:true});});});
+// what Quick grab looks for; each kind maps to one of your categories by name
+var QG_KINDS=[
+  {id:'shoes',icon:'👟',name:'Shoes',re:/\b(shoes?|footwear|sneakers?|boots?|sandals?|slippers?|clogs?|high heels|loafers?)\b/i,cat:/sneaker|shoe|footwear|boot|kick/i,pad:0.15,merge:true},
+  {id:'outer',icon:'🧥',name:'Jackets & coats',re:/\b(jackets?|coats?|outerwear|vests?|parkas?|blazers?|puffer)\b/i,cat:/jacket|coat|outer/i,pad:0.06},
+  {id:'tops',icon:'👕',name:'Shirts & tops',re:/\b(shirts?|t-shirts?|tops?|blouses?|sweaters?|hoodies?|sweatshirts?|jerseys?|dress|tank top)\b/i,cat:/shirt|tee|top|hoodie|sweat/i,pad:0.06},
+  {id:'bottoms',icon:'👖',name:'Pants & shorts',re:/\b(pants|jeans|trousers|shorts|skirts?|leggings|bottoms)\b/i,cat:/pant|jean|short|bottom|trouser/i,pad:0.06},
+  {id:'hats',icon:'🧢',name:'Caps & hats',re:/\b(hats?|caps?|beanies?|fedora|headwear|bucket hat|sun hat|cowboy hat)\b/i,cat:/hat|cap|head|beanie/i,pad:0.12},
+  {id:'bags',icon:'👜',name:'Bags',re:/\b(handbags?|bags?|backpacks?|purses?|totes?|luggage)\b/i,cat:/bag|purse|backpack/i,pad:0.08}];
+function qgOn(k){var m=L.qgKinds||{};return m[k]!==false;}
+function qgKindsMenu(){var h='<div class="mo-h"><h3>⚡ What to grab</h3><button class="icon-btn" onclick="closeModal(3)">✕</button></div><div class="mo-b">'+
+  QG_KINDS.map(function(k){return'<label class="toggle"><input type="checkbox" '+(qgOn(k.id)?'checked':'')+' onchange="L.qgKinds=L.qgKinds||{};L.qgKinds[\''+k.id+'\']=this.checked;svL()"> '+k.icon+' '+k.name+'</label>';}).join('')+
+  '<div class="m-lbl" style="margin-top:10px">✂️ Privacy</div>'+
+  '<label class="toggle"><input type="checkbox" '+(qgStrict()?'checked':'')+' onchange="L.qgStrict=this.checked;svL()"> Cut out the item only — remove skin, legs, feet, hands &amp; background. If it can\'t, don\'t save.</label>'+
+  '<label class="toggle"><input type="checkbox" '+(L.qgRedraw?'checked':'')+' onchange="L.qgRedraw=this.checked;svL()"> If the cut-out fails, have the AI redraw just the item instead (costs more per photo)</label>'+
+  (L.geminiKey?'':'<div class="hint" style="color:var(--bad)">Cut-outs need a Gemini key (Settings → AI). Without one, nothing will be saved while the cut-out is on.</div>')+
+  '<div class="hint" style="margin-top:8px">Full frames are never saved. Faces inside a crop are pixelated before anything else happens.</div></div>';openModal(h,3);}
+function _qgKindOf(label){for(var i=0;i<QG_KINDS.length;i++)if(QG_KINDS[i].re.test(label))return QG_KINDS[i];return null;}
+// → {items:[{kind,x0,y0,x1,y1}], faces:[box]} normalized
+function qgFind(d){
+  var viaAI=function(){var prov=idProvider();if(!prov)return Promise.resolve({items:[],faces:[]});
+    return resizeData(d,1280,'jpeg',0.86).then(function(sm){return new Promise(function(res,rej){
+      (prov==='claude'?_claudeID:_geminiID)('You find wearable items in photos (including photos of screens). Return ONLY JSON: [{"label":"shoe|shirt|jacket|pants|hat|bag|face","box_2d":[ymin,xmin,ymax,xmax]}] with coordinates 0-1000. Label every visible shoe (a pair on one person may be one box), shirt/top, jacket/coat, pants/shorts, cap/hat, bag, and every human face. [] if none.','Find them.',[sm],function(e,txt){
+        if(e)return rej(e);var a=[];try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){}
+        var out={items:[],faces:[]};(a||[]).forEach(function(o){if(!o||!o.box_2d||o.box_2d.length!==4)return;var b=o.box_2d,bx={x0:b[1]/1000,y0:b[0]/1000,x1:b[3]/1000,y1:b[2]/1000};
+          if(/face/i.test(o.label))out.faces.push(bx);else{var k=_qgKindOf(String(o.label||''));if(k){bx.kind=k;out.items.push(bx);}}});res(out);},{noSearch:true});});});};
+  if(!visionKey())return viaAI();
+  _visCount();
+  return visionAnnotate(d,[{type:'OBJECT_LOCALIZATION',maxResults:20},{type:'FACE_DETECTION',maxResults:10}]).then(function(r){
+    var nv=function(v){var xs=v.map(function(p){return p.x||0;}),ys=v.map(function(p){return p.y||0;});return{x0:Math.min.apply(null,xs),y0:Math.min.apply(null,ys),x1:Math.max.apply(null,xs),y1:Math.max.apply(null,ys)};};
+    var out={items:[],faces:[]};
+    (r.localizedObjectAnnotations||[]).forEach(function(o){if((o.score||0)<0.3||!o.boundingPoly)return;var k=_qgKindOf(o.name);if(!k)return;var bx=nv(o.boundingPoly.normalizedVertices||[]);bx.kind=k;out.items.push(bx);});
+    var img=new Image();
+    return new Promise(function(res){img.onload=function(){(r.faceAnnotations||[]).forEach(function(f){var v=(f.boundingPoly||f.fdBoundingPoly||{}).vertices||[];if(!v.length)return;
+      var xs=v.map(function(p){return(p.x||0)/img.width;}),ys=v.map(function(p){return(p.y||0)/img.height;});out.faces.push({x0:Math.min.apply(null,xs),y0:Math.min.apply(null,ys),x1:Math.max.apply(null,xs),y1:Math.max.apply(null,ys)});});res(out);};img.onerror=function(){res(out);};img.src=d;});
+  }).then(function(out){var want=out.items.filter(function(b){return qgOn(b.kind.id);});
+    // Vision often misses small or on-screen items → let the AI have a look before giving up
+    if(!want.length&&idProvider())return viaAI().then(function(o2){o2.faces=o2.faces.concat(out.faces);return o2;}).catch(function(){return out;});return out;});
 }
-// merge overlapping/adjacent boxes (a pair of feet → one crop), pad, crop, save; the full frame is dropped
-function qgSave(d,boxes,at,fix){
-  boxes=boxes.filter(function(b){return b.x1>b.x0&&b.y1>b.y0;});if(!boxes.length)return Promise.resolve(0);
-  var pad=function(b,f){var px=(b.x1-b.x0)*f,py=(b.y1-b.y0)*f;return{x0:Math.max(0,b.x0-px),y0:Math.max(0,b.y0-py),x1:Math.min(1,b.x1+px),y1:Math.min(1,b.y1+py)};};
-  var m=boxes.map(function(b){return pad(b,0.15);}),ch=true;
-  while(ch){ch=false;for(var i=0;i<m.length&&!ch;i++)for(var j=i+1;j<m.length&&!ch;j++){var a=m[i],b=m[j];
-    if(a.x0<b.x1&&b.x0<a.x1&&a.y0<b.y1&&b.y0<a.y1){m[i]={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1)};m.splice(j,1);ch=true;}}}
-  return new Promise(function(res){var im=new Image();im.onload=function(){
-    var crops=m.map(function(b){var w=Math.round((b.x1-b.x0)*im.width),h=Math.round((b.y1-b.y0)*im.height);if(w<60||h<40)return null;
-      var c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,Math.round(b.x0*im.width),Math.round(b.y0*im.height),w,h,0,0,w,h);return c.toDataURL('image/jpeg',0.92);}).filter(Boolean);
+
+// ✂️ cut the item out of its crop: Gemini returns a pixel mask of just the product (no skin, legs, feet, hands, hair, background);
+// anything outside the mask becomes white. If that fails: optional AI redraw, otherwise the crop is NOT saved.
+function qgStrict(){return L.qgStrict!==false;}
+function qgIsolate(d,kind){
+  if(!L.geminiKey)return Promise.reject(new Error('nokey'));
+  return resizeData(d,1024,'jpeg',0.9).then(function(sm){return new Promise(function(res,rej){
+    var what={shoes:'shoe(s)',tops:'shirt / top',outer:'jacket / coat',bottoms:'pants / shorts',hats:'cap / hat',bags:'bag'}[kind.id]||'item';
+    _geminiID('You segment products in photos. Output ONLY a JSON list. Each entry: "box_2d" [ymin,xmin,ymax,xmax] 0-1000, "mask" (base64 PNG probability map for that box), "label".',
+      'Give the segmentation mask for the main '+what+' in this image. The mask must cover ONLY the '+what+' itself — exclude all skin, legs, ankles, feet, socks, hands, arms, neck, hair, face, other clothing and the background.',[sm],function(e,txt){
+      if(e)return rej(e);var a;try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){return rej(new Error('bad mask JSON'));}
+      a=(a||[]).filter(function(o){return o&&o.mask&&o.box_2d&&o.box_2d.length===4;});if(!a.length)return rej(new Error('no mask'));
+      res(a);},{noSearch:true});});})
+  .then(function(list){return new Promise(function(res,rej){var im=new Image();im.onload=function(){var W=im.width,H=im.height;
+    var out=document.createElement('canvas');out.width=W;out.height=H;var ox=out.getContext('2d');var got=0,pend=list.length,bb={x0:W,y0:H,x1:0,y1:0};
+    list.forEach(function(o){var b=o.box_2d,x0=Math.round(b[1]/1000*W),y0=Math.round(b[0]/1000*H),bw=Math.max(1,Math.round((b[3]-b[1])/1000*W)),bh=Math.max(1,Math.round((b[2]-b[0])/1000*H));
+      var mk=new Image();mk.onload=function(){
+        var mc=document.createElement('canvas');mc.width=bw;mc.height=bh;var mx=mc.getContext('2d');mx.drawImage(mk,0,0,bw,bh);var md=mx.getImageData(0,0,bw,bh).data;
+        var ic=document.createElement('canvas');ic.width=bw;ic.height=bh;var ix=ic.getContext('2d');ix.drawImage(im,x0,y0,bw,bh,0,0,bw,bh);var id=ix.getImageData(0,0,bw,bh);
+        for(var i=0;i<bw*bh;i++){var v=md[i*4],a=Math.max(0,Math.min(255,(v-100)*3));id.data[i*4+3]=a;if(a>128){got++;var px=i%bw,py=(i/bw)|0;if(x0+px<bb.x0)bb.x0=x0+px;if(y0+py<bb.y0)bb.y0=y0+py;if(x0+px>bb.x1)bb.x1=x0+px;if(y0+py>bb.y1)bb.y1=y0+py;}}
+        ix.putImageData(id,0,0);ox.drawImage(ic,x0,y0);done();};
+      mk.onerror=done;mk.src=/^data:/.test(o.mask)?o.mask:'data:image/png;base64,'+o.mask;});
+    function done(){if(--pend>0)return;
+      if(got<W*H*0.01||bb.x1<=bb.x0)return rej(new Error('mask too small'));
+      var m=Math.round(Math.max(bb.x1-bb.x0,bb.y1-bb.y0)*0.08),cw=bb.x1-bb.x0+m*2,ch=bb.y1-bb.y0+m*2,c=document.createElement('canvas');c.width=cw;c.height=ch;var x=c.getContext('2d');
+      x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(out,bb.x0-m,bb.y0-m,cw,ch,0,0,cw,ch);res(c.toDataURL('image/jpeg',0.92));}
+  };im.onerror=function(){rej(new Error('img'));};im.src=d;});});
+}
+function qgCutOrSkip(d,kind){
+  if(!qgStrict())return Promise.resolve(d);
+  return qgIsolate(d,kind).catch(function(e){
+    var hasImg=L.aiProvider==='openai'?L.openaiKey:L.geminiKey;
+    if(L.qgRedraw&&hasImg)return aiProductShot(d,productPrompt('',_qgCatFor(kind))+'\n- Show ONLY the product. No skin, legs, feet, hands, arms, faces or any part of a person.').catch(function(){return null;});
+    return null;});
+}
+function _qgCatFor(k){var c=catList().find(function(c){return k.cat.test(c.name||'');});return c?c.id:'';}
+// merge same-kind boxes that touch (a pair of feet → one crop), pad, crop, pixelate faces, save; the full frame is dropped
+function qgSave(d,found,at,fix){
+  var boxes=found.items.filter(function(b){return b.x1>b.x0&&b.y1>b.y0&&qgOn(b.kind.id);});if(!boxes.length)return Promise.resolve(0);
+  var m=boxes.map(function(b){var f=b.kind.pad,px=(b.x1-b.x0)*f,py=(b.y1-b.y0)*f;return{kind:b.kind,x0:Math.max(0,b.x0-px),y0:Math.max(0,b.y0-py),x1:Math.min(1,b.x1+px),y1:Math.min(1,b.y1+py)};}),ch=true;
+  while(ch){ch=false;for(var i=0;i<m.length&&!ch;i++)for(var j=i+1;j<m.length&&!ch;j++){var a=m[i],b=m[j];if(a.kind!==b.kind)continue;
+    var ov=a.x0<b.x1&&b.x0<a.x1&&a.y0<b.y1&&b.y0<a.y1;
+    if(ov&&(a.kind.merge||((Math.min(a.x1,b.x1)-Math.max(a.x0,b.x0))*(Math.min(a.y1,b.y1)-Math.max(a.y0,b.y0)))>0.5*Math.min((a.x1-a.x0)*(a.y1-a.y0),(b.x1-b.x0)*(b.y1-b.y0)))){
+      m[i]={kind:a.kind,x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1)};m.splice(j,1);ch=true;}}}
+  return new Promise(function(res){var im=new Image();im.onload=function(){var W=im.width,H=im.height;
+    var crops=m.map(function(b){var sx=Math.round(b.x0*W),sy=Math.round(b.y0*H),w=Math.round((b.x1-b.x0)*W),h=Math.round((b.y1-b.y0)*H);if(w<60||h<40)return null;
+      var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(im,sx,sy,w,h,0,0,w,h);
+      found.faces.forEach(function(f){var fx0=Math.max(f.x0*W,sx)-sx,fy0=Math.max(f.y0*H,sy)-sy,fx1=Math.min(f.x1*W,sx+w)-sx,fy1=Math.min(f.y1*H,sy+h)-sy;if(fx1-fx0<4||fy1-fy0<4)return;
+        var g=Math.max(8,Math.round(Math.max(f.x1-f.x0,f.y1-f.y0)*W*0.15)),fw=Math.round(fx1-fx0)+g*2,fh=Math.round(fy1-fy0)+g*2,ox=Math.round(fx0)-g,oy=Math.round(fy0)-g,t=document.createElement('canvas');
+        t.width=Math.max(1,Math.round(fw/14));t.height=Math.max(1,Math.round(fh/14));t.getContext('2d').drawImage(c,ox,oy,fw,fh,0,0,t.width,t.height);x.imageSmoothingEnabled=false;x.drawImage(t,0,0,t.width,t.height,ox,oy,fw,fh);x.imageSmoothingEnabled=true;});
+      return{d:c.toDataURL('image/jpeg',0.92),kind:b.kind};}).filter(Boolean);
     im.onerror=null;d=null;
-    Promise.all(crops.map(function(cd){return trayAdd(cd,{date:tod(),ts:at,lat:fix?fix.lat:null,lng:fix?fix.lng:null});})).then(function(){res(crops.length);},function(){res(0);});
+    var saved=0;
+    Promise.all(crops.map(function(cr){return qgCutOrSkip(cr.d,cr.kind).then(function(cut){cr.d=null;if(!cut)return null;saved++;
+      return trayAdd(cut,{date:tod(),ts:at,lat:fix?fix.lat:null,lng:fix?fix.lng:null,noOrig:true});}).then(function(t){if(!t)return;var cid=_qgCatFor(cr.kind);if(cid&&t&&S.tray[t.id]){var x=clone(S.tray[t.id]);x.draft=trayDraft(x);x.draft.cat=cid;put('tray',x);}});}))
+      .then(function(){if(saved<crops.length)toast('✂️ '+(crops.length-saved)+' crop'+(crops.length-saved===1?'':'s')+' skipped — couldn\'t cut cleanly from the person',3500);res(saved);},function(){res(saved);});
   };im.onerror=function(){res(0);};im.src=d;});
 }
+// ════════════ 🔎 IDENTIFY inside the item / draft editor — same tools as the Identify review ════════════
+function _imTarget(){if(IM&&IM.draft){var go=function(){if(IM&&IM.trayId){L.linkTarget={id:IM.trayId,at:Date.now(),edit:1};svL();}};return saveItem(true).then(go,go);}return Promise.resolve();}
+function _imPhoto(cb){_imCap();studioOrig(function(d){if(!d)return toast('Add a photo first');cb(d);});}
+function imLens(){_imPhoto(function(data){fetch(data).then(function(r){return r.blob();}).then(function(b){
+  var f=new File([b],'spotted.jpg',{type:b.type||'image/jpeg'});
+  if(!(navigator.canShare&&navigator.canShare({files:[f]})))return imFull();
+  _imTarget().then(function(){var word=lensWord();lensCopyWord();
+    toast('Google Lens → “Add to your search” → tap “'+word+'” → a result → Share → Spotted'+(IM&&IM.draft?' (lands back on this draft)':''),7000);
+    var sh={files:[f]};if(word&&navigator.canShare({files:[f],text:word}))sh.text=word;navigator.share(sh).catch(function(){});});});});}
+function imFull(){_imPhoto(function(data){_imTarget().then(function(){lensCopyWord();
+  var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center';
+  ov.innerHTML='<div style="position:absolute;top:0;left:0;right:0;padding:12px 14px;display:flex;align-items:center;gap:10px;color:#fff;font-size:13px;background:linear-gradient(#000c,#0000)"><span style="flex:1">Circle to Search → tap <b>'+esc(lensWord())+'</b> (copied) → a result → <b>Share → Spotted</b>.</span><button style="background:#fff;color:#000;border:0;border-radius:8px;padding:6px 12px;font-weight:700" onclick="this.parentNode.parentNode.remove()">✕</button></div>';
+  var im=new Image();im.src=data;im.style.cssText='max-width:100%;max-height:100%;object-fit:contain';ov.appendChild(im);document.body.appendChild(ov);});});}
+function imStockx(){_imCap();var q=(IM.f.name||'').replace(/❓/g,'').trim();
+  _imTarget().then(function(){toast(IM&&IM.draft?'Find it → Share → Spotted. It lands back on this draft.':'Find it → Share → Copy link, then tap 📋 here.',5000);
+    openLink('https://stockx.com/search'+(q?'?s='+encodeURIComponent(q):''),'web');});}
+function imApplyLink(url,name){if(!IM)return;_imCap();var f=IM.f;
+  if(name){f.name=name;delete f.mystery;}var ls=itemLinks(f);if(!ls.some(function(l){return l.url===url;}))ls.push({url:url});f.links=ls;delete f.link;rItem();
+  if(/stockx\.com\//.test(url)){studioBusy('Getting the StockX photo…');stockxFetchImage(url,name).then(function(d){return resizeData(d,1000,'png');})
+    .then(function(d){if(!IM)return;IM.busy=null;studioAdd(d,'StockX');if(IM.draft)saveItem(true);}).catch(function(){if(IM){IM.busy=null;rItem();}});}
+  else if(IM.draft)saveItem(true);}
+function imPaste(){var use=function(t){var sp=linkShareParse(t||'');
+    if(!sp.url){var m=prompt('Paste the StockX link or share text');if(!m)return;sp=linkShareParse(m);if(!sp.url)return toast('No link in that');}
+    imApplyLink(sp.url,sp.name||linkSlugName(sp.url)||'');toast('🔗 '+(sp.name||'Linked'),2500);};
+  if(navigator.clipboard&&navigator.clipboard.readText)navigator.clipboard.readText().then(use).catch(function(){use('');});else use('');}
+function imAI(){var b=$('im-ai');if(b){b.disabled=true;b.textContent='🤖 …';}
+  _imPhoto(function(data){resizeData(data,1024,'jpeg',0.88).then(function(d){
+    if(visionKey())return wmIdentify(d);var prov=idProvider();if(!prov)throw new Error('Add a Vision or Gemini key in Settings');
+    return new Promise(function(res,rej){(prov==='claude'?_claudeID:_geminiID)(BID_SYS,'Identify this 1 photo. Return exactly 1 object.',[d],function(e,txt){if(e)return rej(e);try{res(_bidParse(txt)[0]||{});}catch(x){rej(x);}});});
+  }).then(function(r){if(!IM)return;var nm=String(r&&r.name||'').replace(/❓/g,'').trim();if(!nm){toast('AI couldn\'t name it — try 🔍 Lens',3500);return rItem();}
+    if(r.link)imApplyLink(r.link,nm);else{IM.f.name=nm;delete IM.f.mystery;rItem();if(IM.draft)saveItem(true);}
+    toast('🤖 '+nm+(r.confidence!=null?' ('+Math.round(r.confidence*100)+'%)':'')+((r.alts||[]).length?' · or: '+r.alts.slice(0,2).join(' / '):''),6000);
+  }).catch(function(e){toast('🤖 '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,140),5000);if(IM)rItem();});});}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
