@@ -306,7 +306,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.42';
+var APP_VERSION='v2.44';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -486,25 +486,73 @@ function fbCfg(){
 }
 function fbRoom(){return localStorage.getItem('ib_fb_room')||localStorage.getItem('fb_room')||'';}
 function fbInit(cfg,room){
+  if(!L.devId){L.devId='d'+gid();svL();}
   if(!cfg||!cfg.apiKey||!cfg.databaseURL||!room)return false;
   if(typeof firebase==='undefined'){FB.err='Firebase library failed to load (offline?)';return false;}
   try{
     if(!firebase.apps.length)firebase.initializeApp(cfg);
     FB.db=firebase.database();
-    if(FB.listener&&FB.base)FB.base.off('value',FB.listener);
+    if(FB.listener&&FB.base)FB.base.off('value',FB.listener);if(FB.logQ){FB.logQ.off();FB.logQ=null;}
     FB.room=room;FB.base=FB.db.ref('rooms/'+room+'/bingo');FB.connected=true;FB.firstPull=false;FB.err='';
     localStorage.setItem('ib_fb_config',JSON.stringify(cfg));localStorage.setItem('ib_fb_room',room);idbPut('state','fbcfg',JSON.stringify({config:cfg,room:room}));
     if(localStorage.getItem('ib_known_room')!==room){KNOWN={};localStorage.setItem('ib_known_room',room);_saveKnown();}
-    FB.listener=FB.base.on('value',fbOnValue,function(e){FB.err=e.message||String(e);syncBadge();});
+    fbStartSync();
     return true;
   }catch(e){FB.err=e.message;FB.connected=false;return false;}
 }
 function fbDisconnect(){
-  if(FB.listener&&FB.base)FB.base.off('value',FB.listener);
+  if(FB.listener&&FB.base)FB.base.off('value',FB.listener);if(FB.logQ)FB.logQ.off();FB.logQ=null;
   FB.connected=false;FB.base=null;FB.listener=null;
   localStorage.removeItem('ib_fb_room');syncBadge();
 }
 function _saveKnown(){try{localStorage.setItem('ib_known',JSON.stringify(KNOWN));}catch(e){}}
+// ── 📉 bandwidth-light sync ──
+// Opening the app used to re-download the whole Spotted database every time (and every share reloads the app).
+// Now: every write also appends a small entry to rooms/<room>/bingo_log (push-ordered, no index needed);
+// a device downloads the full tree only on first run / once a day (to catch older app versions) / when it's been away
+// longer than the log keeps, and otherwise just the log entries newer than the last one it saw.
+var LOG_KEEP=21*864e5,FULL_EVERY=24*36e5;
+function _pushTime(k){var C='-0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ_abcdefghijklmnopqrstuvwxyz',t=0;for(var i=0;i<8;i++)t=t*64+C.indexOf(k.charAt(i));return t;}
+function bwAdd(kind,n){try{var k='ib_bw_'+tod().slice(0,7),o=JSON.parse(localStorage.getItem(k)||'{}');o[kind]=(o[kind]||0)+n;localStorage.setItem(k,JSON.stringify(o));}catch(e){}}
+function bwMonth(){try{return JSON.parse(localStorage.getItem('ib_bw_'+tod().slice(0,7))||'{}');}catch(e){return{};}}
+function _mb(n){return n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';}
+function fbStartSync(force){
+  if(!FB.db||!FB.room)return;var root=FB.db.ref('rooms/'+FB.room);FB.logRef=root.child('bingo_log');
+  var lk=localStorage.getItem('ib_logkey')||'',full=+localStorage.getItem('ib_fullat')||0;
+  var needFull=force||!lk||!Object.keys(KNOWN).length||Date.now()-full>FULL_EVERY||Date.now()-_pushTime(lk)>LOG_KEEP-864e5;
+  if(!needFull)return fbFollowLog(lk);
+  // remember where the log ends *before* the full read so nothing slips between them
+  FB.logRef.orderByKey().limitToLast(1).once('value').then(function(ls){var last='';ls.forEach(function(c){last=c.key;});
+    return FB.base.once('value').then(function(snap){
+      try{bwAdd('full',JSON.stringify(snap.val()||{}).length);}catch(e){}
+      fbOnValue(snap);localStorage.setItem('ib_fullat',String(Date.now()));
+      if(last)localStorage.setItem('ib_logkey',last);else if(!localStorage.getItem('ib_logkey'))localStorage.setItem('ib_logkey',FB.logRef.push().key);
+      fbFollowLog(localStorage.getItem('ib_logkey'));fbPruneLog();
+    });
+  }).catch(function(e){FB.err=e.message||String(e);syncBadge();setTimeout(function(){if(FB.connected)fbStartSync(force);},15000);});
+}
+function fbFollowLog(lk){
+  if(FB.logQ)FB.logQ.off();
+  FB.logQ=FB.logRef.orderByKey().startAt(lk);
+  FB.logQ.on('child_added',function(c){if(c.key===lk)return;var e=c.val();try{bwAdd('log',JSON.stringify(e).length+24);}catch(x){}fbApplyLog(e);
+    localStorage.setItem('ib_logkey',c.key);},function(e){FB.err=e.message||String(e);syncBadge();});
+  FB.firstPull=true;FB.lastOk=now();if(Object.keys(DIRTY).length)fbScheduleWrite();fbPumpImages();syncBadge();
+}
+var _logRT=null,_logChanged=false;
+function fbApplyLog(e){
+  if(!e||!e.k||e.d===L.devId)return;var p=e.k.split('/'),c=p[0],id=p.slice(1).join('/');if(COLLS.indexOf(c)<0)return;
+  if(!S[c])S[c]={};if(DIRTY[e.k])return;
+  var lv=S[c][id];
+  if(e.v==null){if(lv&&(lv.u||0)<=(e.u||Infinity)){delete S[c][id];_logChanged=true;}delete KNOWN[e.k];}
+  else{if(!lv||(e.v.u||0)>=(lv.u||0)){S[c][id]=e.v;_logChanged=true;}KNOWN[e.k]=1;}
+  clearTimeout(_logRT);_logRT=setTimeout(function(){_saveKnown();FB.lastOk=now();
+    if(_logChanged){_logChanged=false;S._ts=now();_svNow();scheduleRender();if(typeof watchRemoteBingos==='function')watchRemoteBingos();}syncBadge();},250);
+}
+// once a day: drop log entries older than LOG_KEEP (reads at most 300 small entries)
+function fbPruneLog(){if(!FB.logRef)return;var lp=+localStorage.getItem('ib_logprune')||0;if(Date.now()-lp<864e5)return;localStorage.setItem('ib_logprune',String(Date.now()));
+  FB.logRef.orderByKey().limitToFirst(300).once('value').then(function(ss){var rm={},cut=Date.now()-LOG_KEEP;ss.forEach(function(c){if(_pushTime(c.key)<cut)rm[c.key]=null;});
+    if(Object.keys(rm).length)FB.logRef.update(rm);}).catch(function(){});}
+function fbFullResync(){if(!FB.connected)return toast('Sync is off');localStorage.removeItem('ib_fullat');fbStartSync(true);toast('Re-downloading everything once…');}
 function fbOnValue(snap){
   var d=snap.val()||{};
   var changed=false;
@@ -545,7 +593,12 @@ function fbFlush(){
     up[k]=v?JSON.parse(JSON.stringify(v)):null;
   });
   FB.writing=true;syncBadge();
-  FB.base.update(up).then(function(){
+  var multi={},lr=FB.logRef||FB.db.ref('rooms/'+FB.room+'/bingo_log');
+  Object.keys(up).forEach(function(k){multi['bingo/'+k]=up[k];var e={k:k,u:up[k]&&up[k].u||now(),d:L.devId||''};if(up[k])e.v=up[k];multi['bingo_log/'+lr.push().key]=e;});
+  var wr=FB.noLog?FB.base.update(up):FB.db.ref('rooms/'+FB.room).update(multi).catch(function(e){
+    if(!/permission/i.test(e&&e.message||''))throw e;// database rules don't allow bingo_log → old full-listener mode
+    FB.noLog=true;if(FB.logQ){FB.logQ.off();FB.logQ=null;}FB.listener=FB.base.on('value',fbOnValue,function(er){FB.err=er.message||String(er);syncBadge();});return FB.base.update(up);});
+  wr.then(function(){
     keys.forEach(function(k){if(up.hasOwnProperty(k)){delete DIRTY[k];if(up[k])KNOWN[k]=1;else delete KNOWN[k];}});
     try{localStorage.setItem('ib_dirty',JSON.stringify(DIRTY));}catch(e){}
     _saveKnown();FB.writing=false;FB.lastOk=now();FB.err='';syncBadge();
@@ -573,7 +626,7 @@ function fbPumpImages(){
 }
 function fbFetchImage(k,cb){
   if(!FB.connected||!FB.db)return cb(null);
-  FB.db.ref('rooms/'+FB.room+'/bingo_images/'+k).once('value').then(function(s){cb(s.val());}).catch(function(){cb(null);});
+  FB.db.ref('rooms/'+FB.room+'/bingo_images/'+k).once('value').then(function(s){var v=s.val();if(v)bwAdd('img',String(v).length);cb(v);}).catch(function(){cb(null);});
 }
 function fbDeleteImage(k){
   if(!k)return;delete IMG[k];idbDel('imgs',k);delete CUT[k];idbDel('cuts',k);
@@ -1206,13 +1259,18 @@ function cycleMe(){var ps=peopleList();var i=ps.findIndex(function(p){return p.i
 // ════════════ ITEMS TAB ════════════
 function viewItems(){
   var idx=sightIndex().by;
-  var h=dayBtnHTML()+caseBtnHTML()+'<div class="row" style="margin-bottom:8px"><input class="m-in" placeholder="Search items…" value="'+esc(L.search)+'" oninput="L.search=this.value;svL();debounce(\'srch\',renderItemsGrid,200)" style="flex:1">'+
+  var h=dayBtnHTML()+caseBtnHTML()+'<div class="row" style="margin-bottom:8px;gap:6px"><div style="flex:1;min-width:0;position:relative"><input class="m-in" id="it-q" placeholder="🔍 Search items…" value="'+esc(L.search)+'" oninput="L.search=this.value;svL();debounce(\'srch\',renderItemsGrid,200);var x=$(\'it-qx\');if(x)x.style.display=this.value?\'\':\'none\'" style="width:100%;padding-right:34px">'+
+    '<button id="it-qx" class="icon-btn" style="position:absolute;right:2px;top:50%;transform:translateY(-50%);width:30px;height:30px;font-size:14px;'+(L.search?'':'display:none')+'" onclick="L.search=\'\';svL();$(\'it-q\').value=\'\';this.style.display=\'none\';renderItemsGrid()">✕</button></div>'+
+    (SEL?'<button class="icon-btn" title="Stop selecting" onclick="selToggle()">✖️</button>':'')+
+    '<button class="icon-btn" title="More tools" onclick="L.tbOpen=!L.tbOpen;svL();render()" style="'+(L.tbOpen?'background:var(--ink);color:var(--paper)':'')+'">'+(L.tbOpen?'▴':'☰')+'</button></div>'+
+    (L.tbOpen?'<div class="row" style="margin:-2px 0 8px;gap:4px;flex-wrap:wrap;align-items:center">':'<div style="display:none">')+
     '<select class="m-in" style="width:auto;padding:9px 6px;font-size:13px" onchange="L.sort=this.value;svL();render()">'+
     [['recent','Recent'],['most','Most spotted'],['name','A–Z'],['spotted','Spotted only'],['never','Not spotted']].map(function(o){return'<option value="'+o[0]+'"'+(L.sort===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select>'+
     '<button class="icon-btn" title="Sticker view" onclick="L.sticker=!L.sticker;svL();render()">'+(L.sticker?'🏷️':'🖼️')+'</button>'+
     '<button class="icon-btn" title="Select several" onclick="selToggle()">'+(SEL?'✖️':'☑️')+'</button>'+
     '<button class="icon-btn" title="Day view — today\'s sightings" onclick="openDay()">📅</button>'+'<button class="icon-btn" title="Figuring it out — cases" onclick="openCases()">🕵️</button>'+    '<button class="icon-btn" title="Tray — back-log a batch" onclick="openTray()">📥</button>'+
-    '<button class="icon-btn" title="Logging session" onclick="openSession()">📌</button></div>';
+    '<button class="icon-btn" title="Logging session" onclick="openSession()">📌</button></div>'+
+    (!L.tbOpen&&L.sort&&L.sort!=='recent'?'<div class="hint" style="margin:-4px 0 6px">Sorted: '+({most:'Most spotted',name:'A–Z',spotted:'Spotted only',never:'Not spotted'})[L.sort]+' · <a onclick="L.sort=\'recent\';svL();render()" style="text-decoration:underline">reset</a></div>':'');
   var ff=L.folderFilter||'all';if(ff!=='all'&&ff!=='none'&&ff!=='mystery'&&!S.folders[ff])ff=L.folderFilter='all';
   var nMys=vals(S.items).filter(function(i){return i.mystery;}).length;
   h+='<div class="chips"><button class="chip'+(ff==='all'?' on':'')+'" onclick="L.folderFilter=\'all\';svL();render()">📁 All folders</button>'+
@@ -2167,6 +2225,11 @@ function openSettings(sec){
   }
   h+='</div>';
   h+='<div class="sec"><h4>📓 Decade Journal</h4><div class="hint">Pick specific items from your journal (same room) and bring them in with their photos.</div><div class="row" style="margin-top:8px"><button class="btn btn-p" style="flex:1" onclick="closeModal(1);openDJImport()">📥 Import journal items…</button></div></div>';
+  // bandwidth meter
+  var bw=bwMonth(),bt=(bw.full||0)+(bw.log||0)+(bw.img||0);
+  h+='<div class="sec"><h4>📉 Data downloaded this month (this phone)</h4><div class="hint">Firebase bills downloads past the free allowance. Spotted now grabs only what changed when it opens; the full copy is re-read at most once a day.</div>'+
+    '<div style="margin-top:6px;font-size:14px"><b>'+_mb(bt)+'</b> <span class="hint">· full syncs '+_mb(bw.full||0)+' · changes '+_mb(bw.log||0)+' · photos '+_mb(bw.img||0)+'</span></div>'+
+    '<button class="btn btn-g btn-sm" style="margin-top:6px" onclick="fbFullResync()">↻ Re-download everything once</button></div>';
   // places
   var dj=djStore();
   h+='<div class="sec"><h4>📍 Place search</h4><div class="hint">Uses a Google Places API key (the same one Decade Journal uses). Without one, it falls back to free OpenStreetMap search, which misses a lot of stores.</div>'+
@@ -2616,13 +2679,13 @@ function _claudeID(sys,user,img,cb){
 }
 // Free-tier quotas differ per model and Google Search grounding often has none,
 // so on a quota/404 error walk down a list of cheaper models (without search) until one answers.
-function _geminiID(sys,user,img,cb){
+function _geminiID(sys,user,img,cb,opt){
   var parts=[];(img?(Array.isArray(img)?img:[img]):[]).forEach(function(im,k){if(Array.isArray(img))parts.push({text:'Photo '+(k+1)+':'});parts.push({inline_data:{mime_type:'image/jpeg',data:im.split(',')[1]}});});parts.push({text:user});
   var first=(L.geminiTextModel||'gemini-flash-latest').trim(),ok=L.geminiTextOK||first;
   // Google Search grounding first (that's what makes Lens's AI Overview accurate) unless this key recently couldn't use it
   // the 'can't search' note belongs to the key that failed — a new key always gets a fresh try
   var kfp=String(L.geminiKey||'').slice(-6);if(L.geminiNoSearchKey!==kfp){delete L.geminiNoSearchUntil;}
-  var canSearch=!(L.geminiNoSearchUntil&&Date.now()<L.geminiNoSearchUntil);
+  var canSearch=!(L.geminiNoSearchUntil&&Date.now()<L.geminiNoSearchUntil)&&!(opt&&opt.noSearch);
   var chain=canSearch?[[ok,true]]:[];if(canSearch&&ok!==first)chain.push([first,true]);
   [ok,first,'gemini-flash-lite-latest','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-flash-latest'].forEach(function(m){if(m&&!chain.some(function(c){return c[0]===m&&!c[1];}))chain.push([m,false]);});
   var i=0,lastErr='';
@@ -4863,7 +4926,9 @@ function rCase(){
     '<button class="btn btn-s btn-sm" '+(c.photos.length?'':'disabled')+' onclick="caseLens()">🔍 Google Lens</button>'+
     '<button class="btn btn-s btn-sm" onclick="casePaste()">📋 Paste link</button>'+
     '<button class="btn btn-s btn-sm" '+(c.photos.length?'':'disabled')+' onclick="caseAI()" id="cs-ai">🤖 AI guess</button>'+
+    '<button class="btn btn-s btn-sm" onclick="caseShot()">📸 Lens screenshot</button>'+
     '<button class="btn btn-s btn-sm" onclick="caseAddLib()">🏷 From my items</button></div>'+
+    '<div class="hint" style="margin-top:4px">📸 In Lens, screenshot the AI Overview (“appears to be a … in the … colorway”), come back, tap 📸 and pick it — the name, colorway &amp; style code become an option.</div>'+
     '<div class="row" style="gap:6px;margin-top:6px"><input class="m-in" id="cs-q" placeholder="Search StockX for…" value="'+esc(CS.q||c.title||'')+'" style="flex:1;min-width:0;padding:8px 10px" onkeydown="if(event.key===\'Enter\')caseStockx()">'+
     '<button class="btn btn-s btn-sm" onclick="caseStockx()">🔎 StockX</button><button class="btn btn-g btn-sm" title="Add as an option by name" onclick="caseAddName()">＋</button></div>';
   if((c.sugg||[]).length)h+='<div class="chips" style="flex-wrap:wrap;margin-top:4px"><span class="hint" style="align-self:center">AI also said:</span>'+c.sugg.map(function(s,i){return'<button class="chip" style="font-size:11px" onclick="caseSuggAdd('+i+')">＋ '+esc(s)+'</button>';}).join('')+'</div>';
@@ -4879,6 +4944,7 @@ function rCase(){
       '<div class="row" style="gap:4px;margin-top:5px;flex-wrap:wrap">'+
         (o.link?'<button class="btn btn-g btn-sm" onclick="openLink(\''+esc(jsq(o.link))+'\')">'+'🔗 '+(site?esc(site.name):'Open')+'</button>':'')+
         (o.link&&!o.img&&!it?'<button class="btn btn-g btn-sm" onclick="caseOptPhoto(\''+o.id+'\')">🖼 Photo</button>':'')+
+        (!o.link&&!it?'<button class="btn btn-g btn-sm" onclick="caseOptStockx(\''+o.id+'\')">🔎 StockX'+(o.sku?' '+esc(o.sku):'')+'</button>':'')+
         (o.out?'<button class="btn btn-g btn-sm" onclick="caseOut(\''+o.id+'\',0)">↩ Back in</button><button class="btn btn-g btn-sm" onclick="caseOptDel(\''+o.id+'\')">🗑</button>':'<button class="btn btn-g btn-sm" onclick="caseOut(\''+o.id+'\',1)">👎 Not it</button>')+
         (c.status!=='solved'&&!o.out?'<button class="btn btn-p btn-sm" style="margin-left:auto" onclick="caseSolve(\''+o.id+'\')">✓ This is it</button>':'')+
       '</div></div></div></div>';};
@@ -4956,7 +5022,10 @@ function caseAI(){_csCap();var cid=CS.id;var b=$('cs-ai');if(b){b.disabled=true;
   }).catch(function(e){toast('🤖 '+(e.message||e).toString().replace(/^KEYTYPE: /,'').slice(0,140),5000);if(CS&&CS.id===cid&&$('cs-b'))rCase();});});}
 // a shared link while a case is waiting → new option (the case stays the target so you can keep sharing candidates)
 function caseFromShare(cid,raw){var sp=linkShareParse(raw);if(!sp.url)return false;
+  var tg=L.linkTarget||{},c=S.cases[cid],o=tg.opt&&c&&c.opts.find(function(x){return x.id===tg.opt;});
   L.linkTarget={id:cid,kind:'case',at:Date.now()};svL();
+  if(o){c=clone(c);var nm=sp.name||linkSlugName(sp.url)||'';c.opts.forEach(function(x){if(x.id===o.id){x.link=sp.url;if(nm&&nm!==x.name){x.note=((x.note?x.note+' · ':'')+'was: '+x.name);x.name=nm;}}});put('cases',c);
+    caseOptPhoto(o.id,cid);toast('🔗 Linked: '+(nm||o.name),3000);setTimeout(function(){openCase(cid);},300);return true;}
   caseAddOpt(cid,{name:sp.name||linkSlugName(sp.url)||'',link:sp.url,src:'link'});
   toast('🕵️ Added option: '+(sp.name||linkSlugName(sp.url)),3000);setTimeout(function(){openCase(cid);},300);return true;}
 
@@ -4999,6 +5068,44 @@ function caseSolveGo(){
   if(fetchLink)stockxFetchImage(fetchLink,o.name).then(function(d){return tidyMaybe(d);}).then(function(d){return resizeData(d,800,'webp',0.88);}).then(function(d){
     var it=S.items[wid];if(!it)return;it=clone(it);if(!it.orig)it.orig=it.img;it.img=imgSave(d);put('items',it);if(IV&&IV.id===wid&&$('mo-l'+IV.level))rIV();render();}).catch(function(){});
 }
+
+// ── 📸 Lens screenshot → option: reads Google's "This appears to be a … in the … colorway (style code …)" line ──
+function lensParse(text){
+  var t=String(text||'').replace(/\s+/g,' ').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
+  var sku=(/(?:style code|style #|style no\.?|sku|product code)[:\s]*\(?\s*([A-Z0-9]{2,}[A-Z0-9\-]{2,14})/i.exec(t)||[])[1]||'';
+  var m=/(?:appears to be|looks like|this is|it'?s|identified as)\s+(?:an?\s+|the\s+)?(?:pair of\s+)?(.{3,80}?)\s*(?:sneakers?|shoes?|trainers?|running shoes?|basketball shoes?|boots?|slides?|clogs?)?,?\s+in\s+(?:the|a|an)\s+["']?(.{2,60}?)["']?\s+(?:colou?rway|color|colou?r scheme)/i.exec(t);
+  var name='',model='',cw='';
+  if(m){model=m[1].replace(/\s+(sneaker|shoe)s?$/i,'').trim();cw=m[2].trim();name=model+' '+cw;}
+  else{var m2=/(?:appears to be|looks like|identified as)\s+(?:an?\s+|the\s+)?(.{3,90}?)(?:[,.(]|\s+with\s|\s+featuring\s)/i.exec(t);if(m2){model=m2[1].replace(/\s+(sneaker|shoe)s?$/i,'').trim();name=model;}}
+  return{name:name.replace(/\s+/g,' ').trim(),model:model,colorway:cw,sku:sku.toUpperCase()};
+}
+var LENS_SYS='You read a phone screenshot of a Google Lens / Google search result about a product (usually sneakers). Return ONLY JSON: {"name":"brand + model + colorway as one title, e.g. New Balance 2002R Steel Lead Orca","colorway":"","style_code":""}. Prefer the AI Overview sentence; use "" when unknown.';
+function caseShot(){_csCap();var cid=CS.id;pickPhoto('gal',function(d){caseReadShot(cid,d);});}
+function caseReadShot(cid,d){
+  toast('📸 Reading the screenshot…',2500);
+  var done=function(r,how){r=r||{};var nm=(r.name||'').trim();
+    if(!nm)return toast('Couldn\'t find a product name in that screenshot — make sure the AI Overview line is on screen',5000);
+    var note=['📸 Google Lens',r.colorway?'colorway: '+r.colorway:'',r.sku?'style code '+r.sku:''].filter(Boolean).join(' · ');
+    var o=caseAddOpt(cid,{name:nm,src:'lens',note:note});if(o&&r.sku){var c=clone(S.cases[cid]);c.opts.forEach(function(x){if(x.id===o.id)x.sku=r.sku;});put('cases',c);}
+    var c2=S.cases[cid];if(c2&&!c2.title){c2=clone(c2);c2.title=nm;put('cases',c2);}
+    if(CS&&CS.id===cid&&$('cs-b'))rCase();toast('📸 Added: '+nm+(r.sku?' ('+r.sku+')':''),3500);};
+  var viaAI=function(img,text){var prov=idProvider();if(!prov)return done(lensParse(text||''));
+    (prov==='claude'?_claudeID:_geminiID)(LENS_SYS,text?'Screenshot text:\n'+text.slice(0,3000):'Read this screenshot.',img?[img]:null,function(e,txt){
+      if(e)return done(lensParse(text||''));var j={};try{j=JSON.parse((/\{[\s\S]*\}/.exec(txt)||['{}'])[0]);}catch(x){}
+      done({name:j.name||'',colorway:j.colorway||'',sku:String(j.style_code||'').toUpperCase()},'ai');},{noSearch:true});};
+  resizeData(d,1600,'jpeg',0.9).then(function(img){
+    if(!visionKey())return viaAI(img,'');
+    _visCount();
+    return visionAnnotate(img,[{type:'TEXT_DETECTION',maxResults:1}]).then(function(r){var text=((r.textAnnotations||[])[0]||{}).description||'';
+      var p=lensParse(text);if(p.name)return done(p,'ocr');viaAI(null,text);
+    }).catch(function(){viaAI(img,'');});
+  });
+}
+// 🔎 on one option: search StockX (style code beats the name), and the link you share back lands on THAT option
+function caseOptStockx(oid){_csCap();var c=_cs(),o=c&&c.opts.find(function(x){return x.id===oid;});if(!o)return;
+  L.linkTarget={id:CS.id,kind:'case',opt:oid,at:Date.now()};svL();
+  toast('Pick the right one → Share → Spotted. It attaches to “'+(o.name||'this option')+'”.',5000);
+  openLink('https://stockx.com/search?s='+encodeURIComponent((o.sku||o.name||'').replace(/\//g,' ').replace(/\s+/g,' ').trim()),'web');}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
