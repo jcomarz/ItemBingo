@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.49';
+var APP_VERSION='v2.50';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -2704,8 +2704,9 @@ function _geminiID(sys,user,img,cb,opt){
     var m=chain[i][0],useSearch=chain[i][1];i++;
     var body={systemInstruction:{parts:[{text:sys}]},contents:[{role:'user',parts:parts}]};
     if(useSearch)body.tools=[{google_search:{}}];else body.generationConfig={responseMimeType:'application/json'};
-    fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':L.geminiKey},body:JSON.stringify(body)})
-    .then(function(r){return r.json().then(function(j){
+    var ac=(opt&&opt.timeout&&window.AbortController)?new AbortController():null,tt=ac?setTimeout(function(){ac.abort();},opt.timeout):null;
+    fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':L.geminiKey},body:JSON.stringify(body),signal:ac?ac.signal:undefined})
+    .then(function(r){clearTimeout(tt);return r.json().then(function(j){
       if(!r.ok){lastErr=(j.error&&j.error.message)||('Gemini HTTP '+r.status);
         if(useSearch&&(r.status===400||r.status===403||(r.status===429&&/limit: ?0|grounding|search/i.test(lastErr)))){L.geminiNoSearchUntil=Date.now()+864e5;L.geminiNoSearchKey=kfp;svL();}
         if(r.status===429||r.status===404||r.status===400||r.status===403||r.status===503){console.warn('Gemini',m,useSearch?'+search':'',r.status,lastErr);return go();}
@@ -2715,7 +2716,7 @@ function _geminiID(sys,user,img,cb,opt){
       if(L.geminiTextOK!==m){L.geminiTextOK=m;svL();}
       if(typeof ID==='object'&&ID)ID.via=m+(useSearch?' + Google Search':'');
       window.GEM_LAST={model:m,search:useSearch};
-      cb(null,txt);});}).catch(function(e){lastErr=e.message||String(e);go();});
+      cb(null,txt);});}).catch(function(e){clearTimeout(tt);if(e&&e.name==='AbortError'){var te=new Error('Gemini took too long');te.friendly=true;return cb(te);}lastErr=e.message||String(e);go();});
   })();
 }
 function idPick(i){
@@ -5167,13 +5168,15 @@ function qgPick(fr,want){
   var sc=fr.map(function(c,i){return{c:c,s:qgSharp(c),i:i};}).sort(function(a,b){return b.s-a.s;}),pick=[];
   sc.forEach(function(x){if(pick.length<want&&pick.every(function(p){return Math.abs(p.i-x.i)>2;}))pick.push(x);});
   var at=Date.now(),fix=QG.fix||L.lastLoc||null,frames=pick.map(function(p){return p.c.toDataURL('image/jpeg',0.9);});fr.length=0;
-  QG.busy++;qgStatus('🔍 looking…');
+  QG.busy++;qgStatus('🔍 looking…');var myQG=QG,settled=false;
+  var wd=setTimeout(function(){if(settled)return;settled=true;if(myQG===QG&&QG){QG.busy=Math.max(0,QG.busy-1);qgStatus('tap · hold');}toast('⚡ That took too long — nothing saved. Try again?',3500);},90000);
   frames.reduce(function(pr,d){return pr.then(function(n){return qgFind(d).then(function(found){return qgSave(d,found,at,fix).then(function(m){return n+m;});});});},Promise.resolve(0))
-  .then(function(n){if(QG){QG.busy--;QG.n+=n;qgStatus(n?'✓ '+n+' saved':'nothing found');setTimeout(function(){if(QG&&!QG.busy)qgStatus('tap · hold');},1800);}
+  .then(function(n){if(settled)return;settled=true;clearTimeout(wd);if(QG){QG.busy--;QG.n+=n;qgStatus(n?'✓ '+n+' saved':'nothing found');setTimeout(function(){if(QG&&!QG.busy)qgStatus('tap · hold');},1800);}
     toast(n?'⚡ '+n+' crop'+(n===1?'':'s')+' → tray':'⚡ Nothing found — nothing saved. Get a little closer?',2500);})
-  .catch(function(e){if(QG){QG.busy--;qgStatus('tap · hold');}toast('⚡ '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,120),4000);});
+  .catch(function(e){if(settled)return;settled=true;clearTimeout(wd);if(QG){QG.busy--;qgStatus('tap · hold');}toast('⚡ '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,120),4000);});
 }
 // what Quick grab looks for; each kind maps to one of your categories by name
+function _tmo(p,ms,what){return new Promise(function(res,rej){var t=setTimeout(function(){rej(new Error((what||'step')+' timed out'));},ms);p.then(function(v){clearTimeout(t);res(v);},function(e){clearTimeout(t);rej(e);});});}
 var QG_KINDS=[
   {id:'shoes',icon:'👟',name:'Shoes',re:/\b(shoes?|footwear|sneakers?|boots?|sandals?|slippers?|clogs?|high heels|loafers?)\b/i,cat:/sneaker|shoe|footwear|boot|kick/i,pad:0.15,merge:true},
   {id:'outer',icon:'🧥',name:'Jackets & coats',re:/\b(jackets?|coats?|outerwear|vests?|parkas?|blazers?|puffer)\b/i,cat:/jacket|coat|outer/i,pad:0.06},
@@ -5197,19 +5200,20 @@ function qgFind(d){
       (prov==='claude'?_claudeID:_geminiID)('You find wearable items in photos (including photos of screens). Return ONLY JSON: [{"label":"shoe|shirt|jacket|pants|hat|bag|face","box_2d":[ymin,xmin,ymax,xmax]}] with coordinates 0-1000. Label every visible shoe (a pair on one person may be one box), shirt/top, jacket/coat, pants/shorts, cap/hat, bag, and every human face. [] if none.','Find them.',[sm],function(e,txt){
         if(e)return rej(e);var a=[];try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){}
         var out={items:[],faces:[]};(a||[]).forEach(function(o){if(!o||!o.box_2d||o.box_2d.length!==4)return;var b=o.box_2d,bx={x0:b[1]/1000,y0:b[0]/1000,x1:b[3]/1000,y1:b[2]/1000};
-          if(/face/i.test(o.label))out.faces.push(bx);else{var k=_qgKindOf(String(o.label||''));if(k){bx.kind=k;out.items.push(bx);}}});res(out);},{noSearch:true});});});};
+          if(/face/i.test(o.label))out.faces.push(bx);else{var k=_qgKindOf(String(o.label||''));if(k){bx.kind=k;out.items.push(bx);}}});res(out);},{noSearch:true,timeout:25000});});});};
   if(!visionKey())return viaAI();
   _visCount();
-  return visionAnnotate(d,[{type:'OBJECT_LOCALIZATION',maxResults:20},{type:'FACE_DETECTION',maxResults:10}]).then(function(r){
+  return _tmo(visionAnnotate(d,[{type:'OBJECT_LOCALIZATION',maxResults:20},{type:'FACE_DETECTION',maxResults:10}]),20000,'Cloud Vision').then(function(r){
     var nv=function(v){var xs=v.map(function(p){return p.x||0;}),ys=v.map(function(p){return p.y||0;});return{x0:Math.min.apply(null,xs),y0:Math.min.apply(null,ys),x1:Math.max.apply(null,xs),y1:Math.max.apply(null,ys)};};
     var out={items:[],faces:[]};
     (r.localizedObjectAnnotations||[]).forEach(function(o){if((o.score||0)<0.3||!o.boundingPoly)return;var k=_qgKindOf(o.name);if(!k)return;var bx=nv(o.boundingPoly.normalizedVertices||[]);bx.kind=k;out.items.push(bx);});
     var img=new Image();
     return new Promise(function(res){img.onload=function(){(r.faceAnnotations||[]).forEach(function(f){var v=(f.boundingPoly||f.fdBoundingPoly||{}).vertices||[];if(!v.length)return;
       var xs=v.map(function(p){return(p.x||0)/img.width;}),ys=v.map(function(p){return(p.y||0)/img.height;});out.faces.push({x0:Math.min.apply(null,xs),y0:Math.min.apply(null,ys),x1:Math.max.apply(null,xs),y1:Math.max.apply(null,ys)});});res(out);};img.onerror=function(){res(out);};img.src=d;});
-  }).then(function(out){var want=out.items.filter(function(b){return qgOn(b.kind.id);});
+  }).catch(function(e){if(!idProvider())throw e;return{items:[],faces:[],err:e};})// Vision failed or hung → let the AI look instead
+  .then(function(out){var want=out.items.filter(function(b){return qgOn(b.kind.id);});
     // Vision often misses small or on-screen items → let the AI have a look before giving up
-    if(!want.length&&idProvider())return viaAI().then(function(o2){o2.faces=o2.faces.concat(out.faces);return o2;}).catch(function(){return out;});return out;});
+    if(!want.length&&idProvider()){qgStatus('🔍 looking closer…');return viaAI().then(function(o2){o2.faces=o2.faces.concat(out.faces);return o2;}).catch(function(){return out;});}return out;});
 }
 
 // ✂️ cut the item out of its crop: Gemini returns a pixel mask of just the product (no skin, legs, feet, hands, hair, background);
@@ -5223,7 +5227,7 @@ function qgIsolate(d,kind){
       'Give the segmentation mask for the main '+what+' in this image. The mask must cover ONLY the '+what+' itself — exclude all skin, legs, ankles, feet, socks, hands, arms, neck, hair, face, other clothing and the background.',[sm],function(e,txt){
       if(e)return rej(e);var a;try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){return rej(new Error('bad mask JSON'));}
       a=(a||[]).filter(function(o){return o&&o.mask&&o.box_2d&&o.box_2d.length===4;});if(!a.length)return rej(new Error('no mask'));
-      res(a);},{noSearch:true});});})
+      res(a);},{noSearch:true,timeout:30000});});})
   .then(function(list){return new Promise(function(res,rej){var im=new Image();im.onload=function(){var W=im.width,H=im.height;
     var out=document.createElement('canvas');out.width=W;out.height=H;var ox=out.getContext('2d');var got=0,pend=list.length,bb={x0:W,y0:H,x1:0,y1:0};
     list.forEach(function(o){var b=o.box_2d,x0=Math.round(b[1]/1000*W),y0=Math.round(b[0]/1000*H),bw=Math.max(1,Math.round((b[3]-b[1])/1000*W)),bh=Math.max(1,Math.round((b[2]-b[0])/1000*H));
@@ -5241,7 +5245,8 @@ function qgIsolate(d,kind){
 }
 function qgCutOrSkip(d,kind){
   if(!qgStrict())return Promise.resolve(d);
-  return qgIsolate(d,kind).catch(function(e){
+  qgStatus('✂️ cutting out…');
+  return _tmo(qgIsolate(d,kind),40000,'Cut-out').catch(function(e){
     var hasImg=L.aiProvider==='openai'?L.openaiKey:L.geminiKey;
     if(L.qgRedraw&&hasImg)return aiProductShot(d,productPrompt('',_qgCatFor(kind))+'\n- Show ONLY the product. No skin, legs, feet, hands, arms, faces or any part of a person.').catch(function(){return null;});
     return null;});
