@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.58';
+var APP_VERSION='v2.59';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases','hunts'];
 
 // ── utils ──
@@ -5471,13 +5471,19 @@ function huntFetchJSON(u,signal){
 }
 var HUNT_STOP=/^(air|nike|jordan|retro|og|high|low|mid|sb|the|mens|men's|womens|women's|wmns|gs|ps|td|kids|sneakers?|shoes?|adidas|new|balance|converse|vans|asics|puma|reebok|yeezy|boost|chuck|taylor|all|star|\d+(\.\d+)?|\(\d{4}\)|\d{4}|og|sp|qs|x)$/i;
 function huntNick(name){var t=String(name||'').replace(/[()"']/g,' ').split(/\s+/).filter(function(w){return w&&!HUNT_STOP.test(w);});return t.slice(0,2).join(' ').toLowerCase();}
-function huntAliases(h){return String(h.alias||'').split(/[,;\n]+/).map(function(a){return a.trim().toLowerCase();}).filter(Boolean);}
+function huntAliases(h){return String(h.alias||'').split(/[,;\n]+/).map(function(a){return a.trim().toLowerCase();}).filter(function(a){return a&&a.charAt(0)!=='-';});}
+function huntExcludes(h){return String(h.alias||'').split(/[,;\n]+/).map(function(a){return a.trim().toLowerCase();}).filter(function(a){return a.charAt(0)==='-'&&a.length>1;}).map(function(a){return a.slice(1).trim();});}
+// model numbers in the name ("Jordan 5" → 5) must appear too, so "grape" alone doesn't pull in shorts and Kayanos
+function huntModelNums(h){return(String(h.name||'').replace(/\(\d{4}\)|\b(19|20)\d{2}\b/g,' ').match(/\b\d{1,4}(?:\.\d)?\b/g)||[]).filter(function(n,i,a){return a.indexOf(n)===i;});}
 function huntQueries(h){var q=[],a=huntAliases(h),n=huntNick(h.name);q.push(a[0]||n||String(h.name||'').split(/\s+/).slice(0,3).join(' '));if(h.sku&&q.indexOf(h.sku)<0)q.push(h.sku);return q.filter(Boolean);}
 // rule 2: keep a product only if title/handle has the SKU, the nickname, or an alias (multi-word aliases: every word)
 function huntTitleOK(h,p){var t=(p.title+' '+(p.handle||'')).toLowerCase().replace(/[-_]/g,' '),sku=String(h.sku||'').toLowerCase();
   if(sku&&(t.indexOf(sku)>=0||t.indexOf(sku.replace(/-/g,' '))>=0))return true;
+  if(huntExcludes(h).some(function(x){return t.indexOf(x)>=0;}))return false;
   var keys=huntAliases(h);var n=huntNick(h.name);if(n)keys.push(n);
-  return keys.some(function(k){var ws=k.split(/\s+/).filter(Boolean);return ws.length&&ws.every(function(w){return t.indexOf(w)>=0;});});}
+  var hit=keys.some(function(k){var ws=k.split(/\s+/).filter(Boolean);return ws.length&&ws.every(function(w){return t.indexOf(w)>=0;});});
+  if(!hit)return false;var nums=huntModelNums(h);
+  return!nums.length||nums.some(function(n){return new RegExp('(^|[^0-9.])'+n.replace('.','\\.')+'([^0-9.]|$)').test(t)||t.indexOf('aj'+n)>=0;});}
 // rule 3: tolerant size match against variant titles ("10.5", "10.5M", "8.5M / 10W", "US 10.5")
 function huntSizeOK(h,vt){var want=parseFloat(h.size);if(!(want>0))return false;var L2={'US M':'M','US W':'W','US GS':'Y'}[h.unit]||'';
   return String(vt||'').toUpperCase().replace(/\s+/g,'').split(/[\/|,]/).some(function(part){part=part.replace(/^(US|UK|EU|MENS|WOMENS|SIZE)/,'');
@@ -5495,13 +5501,33 @@ function huntRun(id){
       .then(function(lists){R.answered=(R.answered||0)+1;[].concat.apply([],lists).forEach(function(p){var key=d+'|'+(p.handle||p.title);if(seen[key])return;seen[key]=1;R.rows.push(huntRow(h,d,shop,p));});})
       .catch(function(){R.blocked.push(d);})
       .then(function(){R.done++;if(HV&&HV.id===id)debounce('hrun',rHunt,250);});}))
-  .then(function(){clearTimeout(tm);R.running=false;huntSettle(id);if(HV&&HV.id===id)rHunt();else render();});
+  .then(function(){clearTimeout(tm);return huntSizesPass(h,R,id);})
+  .then(function(){R.running=false;R.sizing=null;huntSettle(id);if(HV&&HV.id===id)rHunt();else render();});
 }
-function huntRow(h,d,shop,p){var vs=p.variants||[],mine=vs.filter(function(v){return huntSizeOK(h,v.title);});
+// suggest.json often leaves sizes out — read each matching product's /products/<handle>.js (sizes, stock, real per-size price)
+function huntSizesPass(h,R,id){
+  var todo=R.rows.filter(function(r){return r.ok&&r.needVar&&r.handle;}).slice(0,30);if(!todo.length)return Promise.resolve();
+  R.sizing={done:0,total:todo.length};if(HV&&HV.id===id)rHunt();var i=0;
+  var worker=function(){if(i>=todo.length)return Promise.resolve();var r=todo[i++];var ac=window.AbortController?new AbortController():null,t=setTimeout(function(){if(ac)ac.abort();},10000);
+    return huntFetchJSON('https://'+r.d+'/products/'+encodeURIComponent(r.handle)+'.js',ac&&ac.signal).then(function(j){clearTimeout(t);huntApplyVariants(h,r,j&&j.variants||[],true);},function(){clearTimeout(t);})
+      .then(function(){R.sizing.done++;if(HV&&HV.id===id)debounce('hsz',rHunt,300);return worker();});};
+  return Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]);
+}
+function huntApplyVariants(h,r,vs,cents){if(!vs.length)return;r.needVar=false;
+  var V=vs.map(function(v){var t=String(v.title||v.public_title||v.option1||'');return{t:t,used:/pre-?owned|used|\bvnds\b/i.test(t),avail:v.available!==false,price:cents&&typeof v.price==='number'?Math.round(v.price)/100:huntPrice(v.price)};});
+  if(h.cond==='new')V=V.filter(function(v){return!v.used;});else if(h.cond==='used')V=V.filter(function(v){return v.used;});
+  var mine=V.filter(function(v){return huntSizeOK(h,v.t);}),ok=mine.filter(function(v){return v.avail&&v.price!=null;}).sort(function(a,b){return a.price-b.price;});
+  r.sizeHit=mine.length>0;r.avail=ok.length>0;r.used=ok.length?ok[0].used:false;
+  r.price=ok.length?ok[0].price:(mine[0]&&mine[0].price!=null?mine[0].price:null);
+  var av=V.filter(function(v){return v.avail&&v.price!=null;});r.priceFrom=av.length?Math.min.apply(null,av.map(function(v){return v.price;})):r.priceFrom;
+  r.sizes=V.filter(function(v){return v.avail;}).map(function(v){return v.t.replace(/\s*\(pre-?owned\)/i,' ♻').trim();}).slice(0,16);}
+function huntRow(h,d,shop,p){var vs=p.variants||[];if(vs.length){var r0={d:d,shop:shop,handle:p.handle||'',title:p.title||'',ok:huntTitleOK(h,p),priceFrom:huntPrice(p.price_min)||huntPrice(p.price),sizes:[],
+    url:/^https?:/.test(p.url||'')?p.url:'https://'+d+(p.url||'/products/'+p.handle),img:p.image||(p.featured_image&&(p.featured_image.url||p.featured_image))||''};if(r0.img&&/^\/\//.test(r0.img))r0.img='https:'+r0.img;huntApplyVariants(h,r0,vs,false);return r0;}
+  var mine=vs.filter(function(v){return huntSizeOK(h,v.title);});
   var mv=mine.find(function(v){return v.available;})||mine[0];
   var price=huntPrice(mv&&mv.price)||huntPrice(p.price)||huntPrice(p.price_min);
   var img=p.image||(p.featured_image&&(p.featured_image.url||p.featured_image))||'';if(img&&/^\/\//.test(img))img='https:'+img;
-  return{d:d,shop:shop,title:p.title||'',url:/^https?:/.test(p.url||'')?p.url:'https://'+d+(p.url||'/products/'+p.handle),img:img,price:price,
+  return{d:d,shop:shop,handle:p.handle||'',needVar:!vs.length,priceFrom:huntPrice(p.price_min)||huntPrice(p.price),title:p.title||'',url:/^https?:/.test(p.url||'')?p.url:'https://'+d+(p.url||'/products/'+p.handle),img:img,price:price,
     sizeHit:mine.length>0,avail:!!(mv&&mv.available),anyAvail:p.available!==false,ok:huntTitleOK(h,p),
     sizes:vs.filter(function(v){return v.available;}).map(function(v){return String(v.title).split('/')[0].trim();}).slice(0,14)};}
 // cheapest confirmed in my size this run; best is the cheapest ever (catalog or logged find)
@@ -5556,7 +5582,7 @@ function rHunt(){
   x+='<div class="row" style="gap:8px;align-items:center">'+_huntThumb(h)+'<div style="flex:1;min-width:0">'+inp('name','Shoe name','width:100%')+'</div></div>';
   x+='<div class="row" style="gap:6px;margin-top:6px">'+inp('size','Size','width:70px')+'<select class="m-in" id="hv-unit" style="width:auto" onchange="_hvCap()">'+HUNT_UNITS.map(function(u){return'<option'+(h.unit===u?' selected':'')+'>'+u+'</option>';}).join('')+'</select>'+
     inp('sku','Style code','flex:1;min-width:0')+'</div>';
-  x+='<div class="row" style="gap:6px;margin-top:6px">'+inp('alias','What sellers type: grape, fresh prince…','flex:1;min-width:0')+'</div>';
+  x+='<div class="row" style="gap:6px;margin-top:6px">'+inp('alias','What sellers type: grape, fresh prince… (-word excludes)','flex:1;min-width:0')+'</div>';
   x+='<div class="row" style="gap:6px;margin-top:6px;align-items:center">'+inp('pmin','Min $','width:70px')+inp('pmax','Max $','width:70px')+'<select class="m-in" id="hv-cond" style="flex:1" onchange="_hvCap()"><option value="">Any condition</option><option value="new"'+(h.cond==='new'?' selected':'')+'>New</option><option value="used"'+(h.cond==='used'?' selected':'')+'>Used</option></select></div>';
   // best
   var b=h.best;x+='<div class="sec" style="margin-top:10px;padding:10px"><div style="font-size:13px">'+(b?'🏆 Best I know: <b style="font-size:17px">'+huntMoney(b.price)+'</b> · '+esc(huntSrcName(b.shop))+' · '+fmtDate(b.date):'🏆 No price yet in size '+esc(h.size||'?'))+'</div>'+
@@ -5583,20 +5609,20 @@ function huntResultsHTML(h,R){
   var noSize=!(parseFloat(h.size)>0),named=R.rows.filter(function(r){return!HV.filt||r.ok;}),inSize=named.filter(function(r){return r.sizeHit;});
   var rows=(HV.mine&&!noSize)?inSize:named;
   var pmin=huntPrice(h.pmin),pmax=huntPrice(h.pmax);if(pmin||pmax)rows=rows.filter(function(r){return r.price==null||((!pmin||r.price>=pmin)&&(!pmax||r.price<=pmax));});
-  var mi=function(r){var m=huntMiles(r.d);return m==null?(r.shop.ar==='SHIP'?9e4:9e3):m;},pr=function(r){return r.price==null?1e9:r.price;};
+  var mi=function(r){var m=huntMiles(r.d);return m==null?(r.shop.ar==='SHIP'?9e4:9e3):m;},pr=function(r){var p=r.sizeHit?r.price:r.priceFrom;return p==null?1e9:p;};
   rows.sort(HV.sort==='cheap'?function(a,b){return pr(a)-pr(b);}:HV.sort==='near'?function(a,b){return mi(a)-mi(b)||pr(a)-pr(b);}:function(a,b){return(b.avail-a.avail)||(mi(a)-mi(b))||(pr(a)-pr(b));});
   var chip=function(k,v,l){return'<button class="chip'+(HV[k]===v?' on':'')+'" onclick="HV.'+k+'='+JSON.stringify(v).replace(/"/g,'\'')+';L.hunt'+k.charAt(0).toUpperCase()+k.slice(1)+'=HV.'+k+';svL();rHunt()">'+l+'</button>';};
   var x='<div class="chips" style="margin-top:10px;flex-wrap:wrap">'+chip('sort','stock','In stock')+chip('sort','cheap','Cheapest')+chip('sort','near','Nearest')+'</div>'+
     '<div class="chips" style="flex-wrap:wrap">'+chip('mine',!HV.mine,HV.mine?'✓ Only size '+esc(h.size):'All sizes')+chip('filt',!HV.filt,HV.filt?'✓ Title filter':'Title filter off')+'</div>';
   if(noSize)x+='<div class="sec" style="padding:8px;border-color:var(--warn);margin-top:6px">👟 Add <b>your size</b> above to see who actually has it — showing every size for now.</div>';
-  x+='<div class="hint">Searched “'+esc(R.q.join('” + “'))+'” · '+(R.answered||0)+' shop'+(R.answered===1?'':'s')+' answered'+(R.blocked.length?', '+R.blocked.length+' couldn\'t be read':'')+(R.running?' (still checking)':'')+
+  x+='<div class="hint">Searched “'+esc(R.q.join('” + “'))+'” · '+(R.answered||0)+' shop'+(R.answered===1?'':'s')+' answered'+(R.blocked.length?', '+R.blocked.length+' couldn\'t be read':'')+(R.running?(R.sizing?' · checking sizes '+R.sizing.done+'/'+R.sizing.total:' (still checking)'):'')+
     '<br>'+R.rows.length+' product'+(R.rows.length===1?'':'s')+' found → '+named.length+' match the name'+(HV.filt?'':' (filter off)')+(noSize?'':' → '+inSize.length+' in size '+esc(h.size))+'</div>';
   if(!R.running&&!R.answered)x+='<div class="sec" style="padding:8px;border-color:var(--bad);margin-top:6px">No shop could be read at all — the proxy isn\'t getting through. Settings → 🎯 Hunts → <b>Test</b>.</div>';
   x+=rows.slice(0,60).map(function(r){var m=huntMiles(r.d);
     return'<div class="li" onclick="openLink(\''+esc(jsq(r.url))+'\',\'web\')">'+(r.img?'<img class="thumb" src="'+esc(r.img)+'" referrerpolicy="no-referrer" loading="lazy">':'<div class="thumb">👟</div>')+
       '<div class="grow"><div class="t" style="white-space:normal">'+esc(r.title)+'</div><div class="s">'+esc(r.shop.n)+' · '+(m!=null?m.toFixed(m<10?1:0)+' mi':r.shop.ar==='SHIP'?'🚚 '+esc(r.shop.ship||'ships'):esc(r.shop.ar||''))+'</div>'+
-      '<div class="s" style="color:'+(r.avail?'var(--good)':'var(--inkFaint)')+'">'+(r.sizeHit?(r.avail?'✓ '+esc(h.size)+' in stock':esc(h.size)+' sold out'):(r.sizes.length?'sizes: '+esc(r.sizes.join(', ')):'no sizes listed'))+'</div></div>'+
-      '<div style="text-align:right"><b>'+huntMoney(r.price)+'</b><br><button class="btn btn-g btn-sm" title="Save as a find" onclick="event.stopPropagation();huntSaveRow(\''+esc(jsq(r.url))+'\','+(r.price==null?'null':r.price)+',\''+esc(jsq(r.shop.n))+'\')">📌</button></div></div>';}).join('');
+      '<div class="s" style="color:'+(r.avail?'var(--good)':'var(--inkFaint)')+'">'+(r.sizeHit?(r.avail?'✓ '+esc(h.size)+' in stock':esc(h.size)+' sold out'):r.needVar?(R.running?'checking sizes…':'sizes unknown — open to check'):(r.sizes.length?'no '+esc(h.size||'?')+' · has '+esc(r.sizes.join(', ')):'sold out'))+'</div></div>'+
+      '<div style="text-align:right">'+(r.sizeHit?'<b>'+huntMoney(r.price)+'</b>'+(r.used?'<div class="hint">pre-owned</div>':''):'<span class="hint">from</span> <b>'+huntMoney(r.priceFrom)+'</b>')+'<br><button class="btn btn-g btn-sm" title="Save as a find" onclick="event.stopPropagation();huntSaveRow(\''+esc(jsq(r.url))+'\','+(!r.sizeHit||r.price==null?'null':r.price)+',\''+esc(jsq(r.shop.n))+'\')">📌</button></div></div>';}).join('');
   if(!R.running&&R.blocked.length)x+='<details style="margin-top:6px"><summary class="hint">'+R.blocked.length+' shop'+(R.blocked.length===1?'':'s')+' couldn\'t be read — search them yourself</summary><div class="chips" style="flex-wrap:wrap">'+
     R.blocked.map(function(d){var s=huntDomains()[d];return'<button class="chip" onclick="openLink(\'https://'+d+'/search?q='+encodeURIComponent(huntQueries(h)[0]||'')+'\',\'web\')">'+esc(s?s.n:d)+'</button>';}).join('')+'</div></details>';
   return x;}
