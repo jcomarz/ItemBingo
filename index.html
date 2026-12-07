@@ -60,6 +60,7 @@ input,select,textarea{font-family:inherit;color:var(--ink)}
 .tabbar button.on .ti{transform:scale(1.1)}
 .fab{position:fixed;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));z-index:61;border:none;border-radius:28px;background:var(--accent1);color:var(--paper);font-weight:700;font-size:15px;padding:14px 20px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:flex;align-items:center;gap:6px}
 .fab:active{transform:scale(.96)}
+.fab3{bottom:calc(196px + env(safe-area-inset-bottom));padding:10px 13px;font-size:17px;background:var(--paper);color:var(--ink);border:1px solid var(--paperGrid)}
 .fab2{bottom:calc(140px + env(safe-area-inset-bottom));padding:12px 14px;font-size:18px;background:var(--paper);color:var(--ink);border:1px solid var(--paperGrid)}
 .content{padding:10px 12px 20px;flex:1;min-width:0}
 .row>*{min-width:0}
@@ -306,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.44';
+var APP_VERSION='v2.45';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -1248,7 +1249,7 @@ function render(){
   h+=sessionBannerHTML();
   h+='<div class="content">'+body+'</div>';
   h+='<div class="tabbar">'+tabs.map(function(t){return'<button class="'+(L.tab===t[0]?'on':'')+'" onclick="setTab(\''+t[0]+'\')"><span class="ti">'+t[1]+'</span>'+t[2]+'</button>';}).join('')+'</div>';
-  if(!SEL)h+='<button class="fab fab2" onclick="openFind()" title="Find something you couldn\'t photograph">🔎</button><button class="fab" onclick="quickSpot()">📷 Spot</button>';
+  if(!SEL)h+='<button class="fab fab3" onclick="qgToggle()" title="Quick grab — small preview, keeps only shoe crops">⚡</button><button class="fab fab2" onclick="openFind()" title="Find something you couldn\'t photograph">🔎</button><button class="fab" onclick="quickSpot()">📷 Spot</button>';
   $('app').innerHTML=h;
   hydrate($('app'));syncBadge();
   window.scrollTo(0,y);
@@ -5106,6 +5107,85 @@ function caseOptStockx(oid){_csCap();var c=_cs(),o=c&&c.opts.find(function(x){re
   L.linkTarget={id:CS.id,kind:'case',opt:oid,at:Date.now()};svL();
   toast('Pick the right one → Share → Spotted. It attaches to “'+(o.name||'this option')+'”.',5000);
   openLink('https://stockx.com/search?s='+encodeURIComponent((o.sku||o.name||'').replace(/\//g,' ').replace(/\s+/g,' ').trim()),'web');}
+
+// ════════════ ⚡ QUICK GRAB — small preview tile over the normal Spotted screen; keeps only cropped shoes ════════════
+// Tap the tile = burst of 4 frames → sharpest one. Hold = samples frames while held (max 3 s) → 2 sharpest.
+// Each chosen frame goes to shoe detection (Cloud Vision objects, or Gemini boxes); ONLY the shoe crops are saved
+// to the tray. Full frames live in memory for a few seconds and are never stored; nothing is ever recorded as video.
+var QG=null;
+function qgToggle(){if(QG)return qgClose();qgOpen();}
+function qgOpen(){
+  if(!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia))return toast('Camera not available in this browser');
+  if(!visionKey()&&!idProvider())return toast('⚡ Quick grab needs a Cloud Vision or Gemini key (Settings) to find the shoes',5000);
+  QG={busy:0,fix:null,n:0};
+  var el=document.createElement('div');el.id='qg';
+  el.innerHTML='<div id="qg-tile" style="position:relative;width:96px;height:128px;border-radius:14px;overflow:hidden;background:#000;box-shadow:0 6px 18px rgba(0,0,0,.35);border:2px solid var(--paper)">'+
+    '<video id="qg-v" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover"></video>'+
+    '<div id="qg-st" style="position:absolute;left:0;right:0;bottom:0;padding:3px 4px;font-size:10px;font-weight:700;color:#fff;background:linear-gradient(#0000,#000a);text-align:center">tap · hold</div></div>'+
+    '<button onclick="qgClose()" style="position:absolute;top:-8px;right:-8px;width:26px;height:26px;border-radius:13px;border:none;background:var(--ink);color:var(--paper);font-size:12px">✕</button>';
+  el.style.cssText='position:fixed;left:14px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:62;touch-action:none;user-select:none;-webkit-user-select:none';
+  document.body.appendChild(el);
+  var tile=$('qg-tile'),held=null,start=0;
+  tile.addEventListener('pointerdown',function(e){e.preventDefault();start=Date.now();held=setTimeout(function(){held='hold';qgHold();},350);});
+  var up=function(){if(held==='hold'){QG&&(QG.holding=false);}else if(held){clearTimeout(held);qgBurst();}held=null;};
+  tile.addEventListener('pointerup',up);tile.addEventListener('pointercancel',up);tile.addEventListener('pointerleave',function(){if(held==='hold')up();});
+  tile.addEventListener('contextmenu',function(e){e.preventDefault();});
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(st){
+    if(!QG){st.getTracks().forEach(function(t){t.stop();});return;}QG.stream=st;var v=$('qg-v');v.srcObject=st;v.play().catch(function(){});
+  }).catch(function(e){toast('Camera blocked: '+(e.message||e.name),4000);qgClose();});
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(function(p){if(QG)QG.fix={lat:p.coords.latitude,lng:p.coords.longitude};},function(){},{enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+}
+function qgClose(){if(!QG)return;if(QG.stream)QG.stream.getTracks().forEach(function(t){t.stop();});QG=null;var e=$('qg');if(e)e.remove();}
+document.addEventListener('visibilitychange',function(){if(document.hidden&&QG)qgClose();});// camera off the moment you leave the app
+function qgStatus(t){var e=$('qg-st');if(e)e.textContent=t;}
+function qgFrame(){var v=$('qg-v');if(!v||!v.videoWidth)return null;var c=document.createElement('canvas'),s=Math.min(1,1600/Math.max(v.videoWidth,v.videoHeight));
+  c.width=Math.round(v.videoWidth*s);c.height=Math.round(v.videoHeight*s);c.getContext('2d').drawImage(v,0,0,c.width,c.height);return c;}
+// sharpness = variance of a Laplacian on a small grayscale copy (blurry frames score low)
+function qgSharp(c){var w=160,h=Math.round(c.height*160/c.width),t=document.createElement('canvas');t.width=w;t.height=h;var x=t.getContext('2d');x.drawImage(c,0,0,w,h);
+  var d=x.getImageData(0,0,w,h).data,g=new Float32Array(w*h),i,s=0,s2=0,n=0;for(i=0;i<w*h;i++)g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;
+  for(var yy=1;yy<h-1;yy++)for(var xx=1;xx<w-1;xx++){i=yy*w+xx;var l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w];s+=l;s2+=l*l;n++;}var m=s/n;return s2/n-m*m;}
+function qgBurst(){if(!QG||QG.busy>2)return;var fr=[],k=0;qgStatus('📸');
+  var iv=setInterval(function(){var c=qgFrame();if(c)fr.push(c);if(++k>=4){clearInterval(iv);qgPick(fr,1);}},130);}
+function qgHold(){if(!QG)return;QG.holding=true;var fr=[],t0=Date.now();qgStatus('● hold…');
+  var iv=setInterval(function(){var c=qgFrame();if(c){fr.push(c);if(fr.length>12)fr.splice(0,fr.length-12);}
+    if(!QG||!QG.holding||Date.now()-t0>3000){clearInterval(iv);if(QG)QG.holding=false;qgPick(fr,2);}},220);}
+function qgPick(fr,want){
+  if(!QG||!fr.length){qgStatus('tap · hold');return;}
+  var sc=fr.map(function(c,i){return{c:c,s:qgSharp(c),i:i};}).sort(function(a,b){return b.s-a.s;}),pick=[];
+  sc.forEach(function(x){if(pick.length<want&&pick.every(function(p){return Math.abs(p.i-x.i)>2;}))pick.push(x);});
+  var at=Date.now(),fix=QG.fix||L.lastLoc||null,frames=pick.map(function(p){return p.c.toDataURL('image/jpeg',0.9);});fr.length=0;
+  QG.busy++;qgStatus('🔍 finding shoes…');
+  frames.reduce(function(pr,d){return pr.then(function(n){return qgShoes(d).then(function(boxes){return qgSave(d,boxes,at,fix).then(function(m){return n+m;});});});},Promise.resolve(0))
+  .then(function(n){if(QG){QG.busy--;QG.n+=n;qgStatus(n?'✓ '+n+' shoe'+(n===1?'':'s'):'no shoes found');setTimeout(function(){if(QG&&!QG.busy)qgStatus('tap · hold');},1800);}
+    toast(n?'⚡ '+n+' shoe crop'+(n===1?'':'s')+' → tray':'⚡ No shoes found — nothing saved',2500);})
+  .catch(function(e){if(QG){QG.busy--;qgStatus('tap · hold');}toast('⚡ '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,120),4000);});
+}
+// → [{x0,y0,x1,y1}] normalized
+function qgShoes(d){
+  var SHOE=/shoe|footwear|sneaker|boot|sandal|slipper|clog|high heels/i;
+  if(visionKey()){_visCount();return visionAnnotate(d,[{type:'OBJECT_LOCALIZATION',maxResults:12}]).then(function(r){
+    return(r.localizedObjectAnnotations||[]).filter(function(o){return SHOE.test(o.name)&&(o.score||0)>=0.45&&o.boundingPoly;}).map(function(o){var v=o.boundingPoly.normalizedVertices||[];
+      var xs=v.map(function(p){return p.x||0;}),ys=v.map(function(p){return p.y||0;});return{x0:Math.min.apply(null,xs),y0:Math.min.apply(null,ys),x1:Math.max.apply(null,xs),y1:Math.max.apply(null,ys)};});});}
+  var prov=idProvider();
+  return resizeData(d,1024,'jpeg',0.85).then(function(sm){return new Promise(function(res,rej){
+    (prov==='claude'?_claudeID:_geminiID)('You find footwear in photos. Return ONLY JSON: [{"box_2d":[ymin,xmin,ymax,xmax]}] with coordinates 0-1000, one per visible shoe (a pair worn by one person may be one box). [] if none.','Find the shoes.',[sm],function(e,txt){
+      if(e)return rej(e);var a=[];try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){}
+      res((a||[]).filter(function(o){return o&&o.box_2d&&o.box_2d.length===4;}).map(function(o){var b=o.box_2d;return{x0:b[1]/1000,y0:b[0]/1000,x1:b[3]/1000,y1:b[2]/1000};}));},{noSearch:true});});});
+}
+// merge overlapping/adjacent boxes (a pair of feet → one crop), pad, crop, save; the full frame is dropped
+function qgSave(d,boxes,at,fix){
+  boxes=boxes.filter(function(b){return b.x1>b.x0&&b.y1>b.y0;});if(!boxes.length)return Promise.resolve(0);
+  var pad=function(b,f){var px=(b.x1-b.x0)*f,py=(b.y1-b.y0)*f;return{x0:Math.max(0,b.x0-px),y0:Math.max(0,b.y0-py),x1:Math.min(1,b.x1+px),y1:Math.min(1,b.y1+py)};};
+  var m=boxes.map(function(b){return pad(b,0.15);}),ch=true;
+  while(ch){ch=false;for(var i=0;i<m.length&&!ch;i++)for(var j=i+1;j<m.length&&!ch;j++){var a=m[i],b=m[j];
+    if(a.x0<b.x1&&b.x0<a.x1&&a.y0<b.y1&&b.y0<a.y1){m[i]={x0:Math.min(a.x0,b.x0),y0:Math.min(a.y0,b.y0),x1:Math.max(a.x1,b.x1),y1:Math.max(a.y1,b.y1)};m.splice(j,1);ch=true;}}}
+  return new Promise(function(res){var im=new Image();im.onload=function(){
+    var crops=m.map(function(b){var w=Math.round((b.x1-b.x0)*im.width),h=Math.round((b.y1-b.y0)*im.height);if(w<60||h<40)return null;
+      var c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,Math.round(b.x0*im.width),Math.round(b.y0*im.height),w,h,0,0,w,h);return c.toDataURL('image/jpeg',0.92);}).filter(Boolean);
+    im.onerror=null;d=null;
+    Promise.all(crops.map(function(cd){return trayAdd(cd,{date:tod(),ts:at,lat:fix?fix.lat:null,lng:fix?fix.lng:null});})).then(function(){res(crops.length);},function(){res(0);});
+  };im.onerror=function(){res(0);};im.src=d;});
+}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
