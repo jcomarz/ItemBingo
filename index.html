@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.50';
+var APP_VERSION='v2.51';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -2697,13 +2697,13 @@ function _geminiID(sys,user,img,cb,opt){
   var kfp=String(L.geminiKey||'').slice(-6);if(L.geminiNoSearchKey!==kfp){delete L.geminiNoSearchUntil;}
   var canSearch=!(L.geminiNoSearchUntil&&Date.now()<L.geminiNoSearchUntil)&&!(opt&&opt.noSearch);
   var chain=canSearch?[[ok,true]]:[];if(canSearch&&ok!==first)chain.push([first,true]);
-  [ok,first,'gemini-flash-lite-latest','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-flash-latest'].forEach(function(m){if(m&&!chain.some(function(c){return c[0]===m&&!c[1];}))chain.push([m,false]);});
+  ((opt&&opt.models)||[]).concat([ok,first,'gemini-flash-lite-latest','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-flash-latest']).forEach(function(m){if(m&&!chain.some(function(c){return c[0]===m&&!c[1];}))chain.push([m,false]);});
   var i=0,lastErr='';
   (function go(){
     if(i>=chain.length){var e=new Error(lastErr);e.friendly=true;return cb(e);}
     var m=chain[i][0],useSearch=chain[i][1];i++;
     var body={systemInstruction:{parts:[{text:sys}]},contents:[{role:'user',parts:parts}]};
-    if(useSearch)body.tools=[{google_search:{}}];else body.generationConfig={responseMimeType:'application/json'};
+    if(useSearch)body.tools=[{google_search:{}}];else{body.generationConfig={responseMimeType:'application/json'};if(opt&&opt.noThink&&/2\.5/.test(m))body.generationConfig.thinkingConfig={thinkingBudget:0};}
     var ac=(opt&&opt.timeout&&window.AbortController)?new AbortController():null,tt=ac?setTimeout(function(){ac.abort();},opt.timeout):null;
     fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(m)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':L.geminiKey},body:JSON.stringify(body),signal:ac?ac.signal:undefined})
     .then(function(r){clearTimeout(tt);return r.json().then(function(j){
@@ -5189,7 +5189,8 @@ function qgKindsMenu(){var h='<div class="mo-h"><h3>⚡ What to grab</h3><button
   QG_KINDS.map(function(k){return'<label class="toggle"><input type="checkbox" '+(qgOn(k.id)?'checked':'')+' onchange="L.qgKinds=L.qgKinds||{};L.qgKinds[\''+k.id+'\']=this.checked;svL()"> '+k.icon+' '+k.name+'</label>';}).join('')+
   '<div class="m-lbl" style="margin-top:10px">✂️ Privacy</div>'+
   '<label class="toggle"><input type="checkbox" '+(qgStrict()?'checked':'')+' onchange="L.qgStrict=this.checked;svL()"> Cut out the item only — remove skin, legs, feet, hands &amp; background. If it can\'t, don\'t save.</label>'+
-  '<label class="toggle"><input type="checkbox" '+(L.qgRedraw?'checked':'')+' onchange="L.qgRedraw=this.checked;svL()"> If the cut-out fails, have the AI redraw just the item instead (costs more per photo)</label>'+
+  '<div class="m-lbl">If the cut-out fails</div>'+[['skip','Don\'t save it','safest'],['skin','Save the real crop with skin painted white','keeps the true look for Lens; tan/brown items may get white patches'],['redraw','AI redraws the item','clean, but it can change the design — bad for identifying']].map(function(o){var cur=L.qgFallback||(L.qgRedraw?'redraw':'skip');
+    return'<label class="toggle" style="align-items:flex-start"><input type="radio" name="qgfb" '+(cur===o[0]?'checked':'')+' onchange="L.qgFallback=\''+o[0]+'\';L.qgRedraw=false;svL()"> <span>'+o[1]+'<br><span class="hint">'+o[2]+'</span></span></label>';}).join('')+
   (L.geminiKey?'':'<div class="hint" style="color:var(--bad)">Cut-outs need a Gemini key (Settings → AI). Without one, nothing will be saved while the cut-out is on.</div>')+
   '<div class="hint" style="margin-top:8px">Full frames are never saved. Faces inside a crop are pixelated before anything else happens.</div></div>';openModal(h,3);}
 function _qgKindOf(label){for(var i=0;i<QG_KINDS.length;i++)if(QG_KINDS[i].re.test(label))return QG_KINDS[i];return null;}
@@ -5227,7 +5228,7 @@ function qgIsolate(d,kind){
       'Give the segmentation mask for the main '+what+' in this image. The mask must cover ONLY the '+what+' itself — exclude all skin, legs, ankles, feet, socks, hands, arms, neck, hair, face, other clothing and the background.',[sm],function(e,txt){
       if(e)return rej(e);var a;try{a=JSON.parse((/\[[\s\S]*\]/.exec(txt)||['[]'])[0]);}catch(x){return rej(new Error('bad mask JSON'));}
       a=(a||[]).filter(function(o){return o&&o.mask&&o.box_2d&&o.box_2d.length===4;});if(!a.length)return rej(new Error('no mask'));
-      res(a);},{noSearch:true,timeout:30000});});})
+      res(a);},{noSearch:true,timeout:30000,models:['gemini-2.5-flash','gemini-2.5-flash-lite'],noThink:true});});})
   .then(function(list){return new Promise(function(res,rej){var im=new Image();im.onload=function(){var W=im.width,H=im.height;
     var out=document.createElement('canvas');out.width=W;out.height=H;var ox=out.getContext('2d');var got=0,pend=list.length,bb={x0:W,y0:H,x1:0,y1:0};
     list.forEach(function(o){var b=o.box_2d,x0=Math.round(b[1]/1000*W),y0=Math.round(b[0]/1000*H),bw=Math.max(1,Math.round((b[3]-b[1])/1000*W)),bh=Math.max(1,Math.round((b[2]-b[0])/1000*H));
@@ -5243,12 +5244,19 @@ function qgIsolate(d,kind){
       x.fillStyle='#fff';x.fillRect(0,0,cw,ch);x.drawImage(out,bb.x0-m,bb.y0-m,cw,ch,0,0,cw,ch);res(c.toDataURL('image/jpeg',0.92));}
   };im.onerror=function(){rej(new Error('img'));};im.src=d;});});
 }
+// fallback that keeps the real pixels: anything skin-coloured (hands, legs, arms) is painted white
+function qgSkinOut(d){return new Promise(function(res){var im=new Image();im.onload=function(){var c=document.createElement('canvas');c.width=im.width;c.height=im.height;var x=c.getContext('2d');x.drawImage(im,0,0);
+  var id=x.getImageData(0,0,c.width,c.height),p=id.data,n=0;
+  for(var i=0;i<p.length;i+=4){var r=p[i],g=p[i+1],b=p[i+2],Y=0.299*r+0.587*g+0.114*b,Cb=128-0.168736*r-0.331264*g+0.5*b,Cr=128+0.5*r-0.418688*g-0.081312*b;
+    if(Y>40&&Cr>=135&&Cr<=173&&Cb>=80&&Cb<=127&&r>g&&r>b){p[i]=p[i+1]=p[i+2]=255;n++;}}
+  x.putImageData(id,0,0);res(c.toDataURL('image/jpeg',0.92));};im.onerror=function(){res(null);};im.src=d;});}
 function qgCutOrSkip(d,kind){
   if(!qgStrict())return Promise.resolve(d);
   qgStatus('✂️ cutting out…');
   return _tmo(qgIsolate(d,kind),40000,'Cut-out').catch(function(e){
-    var hasImg=L.aiProvider==='openai'?L.openaiKey:L.geminiKey;
-    if(L.qgRedraw&&hasImg)return aiProductShot(d,productPrompt('',_qgCatFor(kind))+'\n- Show ONLY the product. No skin, legs, feet, hands, arms, faces or any part of a person.').catch(function(){return null;});
+    var hasImg=L.aiProvider==='openai'?L.openaiKey:L.geminiKey,fb=L.qgFallback||(L.qgRedraw?'redraw':'skip');
+    if(fb==='skin')return qgSkinOut(d);
+    if(fb==='redraw'&&hasImg)return aiProductShot(d,productPrompt('',_qgCatFor(kind))+'\n- Show ONLY the product. No skin, legs, feet, hands, arms, faces or any part of a person.').catch(function(){return null;});
     return null;});
 }
 function _qgCatFor(k){var c=catList().find(function(c){return k.cat.test(c.name||'');});return c?c.id:'';}
