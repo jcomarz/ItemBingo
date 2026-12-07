@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.57';
+var APP_VERSION='v2.58';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases','hunts'];
 
 // ── utils ──
@@ -5443,22 +5443,25 @@ function huntMoney(n){return n==null?'—':'$'+(n%1?n.toFixed(2):n);}
 // friendly source name from a URL: known marketplaces, then any directory shop by domain
 var HUNT_HOSTS={'facebook.com':'FB Marketplace','fb.com':'FB Marketplace','ebay.com':'eBay','stockx.com':'StockX','goat.com':'GOAT','grailed.com':'Grailed','mercari.com':'Mercari',
   'offerup.com':'OfferUp','poshmark.com':'Poshmark','craigslist.org':'Craigslist','flightclub.com':'Flight Club','stadiumgoods.com':'Stadium Goods','kickscrew.com':'KicksCrew','depop.com':'Depop','instagram.com':'Instagram'};
-function huntSrc(u){var h='';try{h=new URL(u).hostname.replace(/^www\.|^m\./,'');}catch(e){return'';}
+function huntSrc(u){var h='';u=(/https?:\/\/\S+/.exec(String(u||''))||[String(u||'')])[0];try{h=new URL(u).hostname.replace(/^www\.|^m\./,'');}catch(e){return'';}
   for(var k in HUNT_HOSTS)if(h===k||h.slice(-k.length-1)==='.'+k)return HUNT_HOSTS[k];
   var hit=huntShops().concat(SIZE_RUN.retailers).find(function(x){return x.w&&(h===x.w||h.slice(-x.w.length-1)==='.'+x.w);});return hit?hit.n:h;}
 // recompute best from catalog best + logged finds
-function huntBest(h){var b=h.catBest||null;(h.finds||[]).forEach(function(f){var p=huntPrice(f.price);if(p!=null&&(!b||p<b.price))b={price:p,shop:f.src||huntSrc(f.url),date:f.date,find:f.id};});return b;}
+function huntSrcName(s,u){s=String(s||'').trim();if(!s||/:\/\/|^www\.|\.(com|net|org|co)\b/i.test(s))return huntSrc(/:\/\//.test(s)?s:(u||s))||s;return s;}
+function huntBest(h){var b=h.catBest||null;(h.finds||[]).forEach(function(f){var p=huntPrice(f.price);if(p!=null&&(!b||p<b.price))b={price:p,shop:huntSrcName(f.src,f.url),date:f.date,find:f.id};});return b;}
 
 function huntAddShop(){var n=prompt('Shop name');if(!n)return;var w=(prompt('Its website domain if it\'s a Shopify store (e.g. sneakerkingsmd.com) — or leave blank')||'').trim().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
   var ar=(prompt('Area: DC, MD, VA, or SHIP (ships nationwide)','SHIP')||'SHIP').trim().toUpperCase();var ship=ar==='SHIP'?(prompt('Shipping terms (optional)','')||''):'';
   L.myShops=(L.myShops||[]).concat([{n:n.trim(),w:w||undefined,ar:ar,ship:ship||undefined,mine:1}]);svL();openSettings('hunts');toast('Added '+n);}
 // ════════════ 🎯 HUNTS — stage 2: catalog read ════════════
 var HUNT_PROXY_DEFAULT='https://frosty-boat-3b74.jcomarz.workers.dev';
+// v2.58: re-detect the proxy format (older versions could lock in a format that only returned error JSON)
+if(L.proxyFmtV!==2){delete L.proxyFmt;L.proxyFmtV=2;try{svL();}catch(e){}}
 function _proxBase(){return(L.corsProxy||HUNT_PROXY_DEFAULT).trim();}
 // the proxy's URL format is detected once and remembered: base?url=<enc> · base?<enc> · base/<raw>
 function _proxUrl(u,fmt){var b=_proxBase();if(/[=?]$/.test(b))return b+encodeURIComponent(u);b=b.replace(/\/+$/,'');
   return fmt==='p'?b+'/?'+encodeURIComponent(u):fmt==='raw'?b+'/'+u:b+'/?url='+encodeURIComponent(u);}
-function _jsonGet(u,signal){return fetch(u,{signal:signal}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(t){return JSON.parse(t);});}
+function _jsonGet(u,signal){return fetch(u,{signal:signal}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(function(t){var j=JSON.parse(t);if(/suggest\.json/.test(u)&&!(j&&j.resources))throw new Error('not a shop reply');return j;});}
 function huntFetchJSON(u,signal){
   return _jsonGet(u,signal).catch(function(e){if(signal&&signal.aborted)throw e;
     var fmts=L.proxyFmt?[L.proxyFmt]:['q','p','raw'],i=0;
@@ -5481,7 +5484,7 @@ function huntSizeOK(h,vt){var want=parseFloat(h.size);if(!(want>0))return false;
     var m=/^(\d+(?:\.\d+)?)([MWY]?)/.exec(part);if(!m||parseFloat(m[1])!==want)return false;return!m[2]||!L2||m[2]===L2;});}
 var HUNT_RES={};// id -> {at, rows, blocked, done, total} — results live in memory only
 function huntRun(id){
-  var h=S.hunts[id];if(!h)return;var doms=huntDomains(),keys=Object.keys(doms),qs=huntQueries(h);
+  var h=S.hunts[id];if(!h)return;if(!(parseFloat(h.size)>0)){toast('Add your size so it can check who has it',3500);var e=$('hv-size');if(e){e.focus();e.style.borderColor='var(--warn)';}}var doms=huntDomains(),keys=Object.keys(doms),qs=huntQueries(h);
   var R={at:Date.now(),rows:[],blocked:[],done:0,total:keys.length,running:true,q:qs};HUNT_RES[id]=R;
   var ac=window.AbortController?new AbortController():null,tm=setTimeout(function(){if(ac)ac.abort();},16000);
   huntLocate();if(HV&&HV.id===id)rHunt();
@@ -5489,7 +5492,7 @@ function huntRun(id){
   Promise.all(keys.map(function(d){var shop=doms[d];
     return Promise.all(qs.map(function(q){var u='https://'+d+'/search/suggest.json?q='+encodeURIComponent(q)+'&resources[type]=product&resources[limit]=10&resources[options][unavailable_products]=last';
         return huntFetchJSON(u,ac&&ac.signal).then(function(j){return((j.resources||{}).results||{}).products||[];});}))
-      .then(function(lists){[].concat.apply([],lists).forEach(function(p){var key=d+'|'+(p.handle||p.title);if(seen[key])return;seen[key]=1;R.rows.push(huntRow(h,d,shop,p));});})
+      .then(function(lists){R.answered=(R.answered||0)+1;[].concat.apply([],lists).forEach(function(p){var key=d+'|'+(p.handle||p.title);if(seen[key])return;seen[key]=1;R.rows.push(huntRow(h,d,shop,p));});})
       .catch(function(){R.blocked.push(d);})
       .then(function(){R.done++;if(HV&&HV.id===id)debounce('hrun',rHunt,250);});}))
   .then(function(){clearTimeout(tm);R.running=false;huntSettle(id);if(HV&&HV.id===id)rHunt();else render();});
@@ -5527,7 +5530,7 @@ function viewHunts(){
 function _huntThumb(h){var it=h.item&&S.items[h.item];var k=it?itemThumb(it):'';return k?imgHTML(k,'thumb'):'<div class="thumb">🎯</div>';}
 function huntRowHTML(h){var R=HUNT_RES[h.id],b=h.best;
   return'<div class="li" onclick="openHunt(\''+h.id+'\')">'+_huntThumb(h)+'<div class="grow"><div class="t">'+(h.status==='got'?'✓ ':h.status==='dropped'?'✕ ':'')+esc(h.name||'Untitled')+' <span class="hint">· '+esc(h.size||'?')+' '+esc(h.unit||'')+'</span></div>'+
-    '<div class="s">'+(b?'best <b>'+huntMoney(b.price)+'</b> · '+esc(b.shop||'')+' · '+fmtDate(b.date):'no price yet')+(h.lastRun?' · checked '+fmtDate(h.lastRun):'')+'</div></div>'+
+    '<div class="s">'+(b?'best <b>'+huntMoney(b.price)+'</b> · '+esc(huntSrcName(b.shop))+' · '+fmtDate(b.date):'no price yet')+(h.lastRun?' · checked '+fmtDate(h.lastRun):'')+'</div></div>'+
     (h.status==='open'?'<button class="btn btn-s btn-sm" onclick="event.stopPropagation();openHunt(\''+h.id+'\',1)">'+(R&&R.running?'⏳':'▶ Run')+'</button>':'')+'</div>';}
 function huntCreate(o){var h=huntNew(o);put('hunts',h);openHunt(h.id);}
 function huntFromPick(){openItemPicker(function(id){huntFromItem(id);},{title:'Hunt for which item?'});}
@@ -5556,7 +5559,7 @@ function rHunt(){
   x+='<div class="row" style="gap:6px;margin-top:6px">'+inp('alias','What sellers type: grape, fresh prince…','flex:1;min-width:0')+'</div>';
   x+='<div class="row" style="gap:6px;margin-top:6px;align-items:center">'+inp('pmin','Min $','width:70px')+inp('pmax','Max $','width:70px')+'<select class="m-in" id="hv-cond" style="flex:1" onchange="_hvCap()"><option value="">Any condition</option><option value="new"'+(h.cond==='new'?' selected':'')+'>New</option><option value="used"'+(h.cond==='used'?' selected':'')+'>Used</option></select></div>';
   // best
-  var b=h.best;x+='<div class="sec" style="margin-top:10px;padding:10px"><div style="font-size:13px">'+(b?'🏆 Best I know: <b style="font-size:17px">'+huntMoney(b.price)+'</b> · '+esc(b.shop||'')+' · '+fmtDate(b.date):'🏆 No price yet in size '+esc(h.size||'?'))+'</div>'+
+  var b=h.best;x+='<div class="sec" style="margin-top:10px;padding:10px"><div style="font-size:13px">'+(b?'🏆 Best I know: <b style="font-size:17px">'+huntMoney(b.price)+'</b> · '+esc(huntSrcName(b.shop))+' · '+fmtDate(b.date):'🏆 No price yet in size '+esc(h.size||'?'))+'</div>'+
     (h.lastCheap?'<div class="hint">Last check ('+fmtDate(h.lastRun)+'): cheapest in your size '+huntMoney(h.lastCheap.price)+' at '+esc(h.lastCheap.shop)+'</div>':'')+
     (R&&R.beat?'<div style="color:var(--good);font-weight:700;margin-top:4px">⬇ Beat your best!</div>':'')+'</div>';
   // run
@@ -5564,7 +5567,7 @@ function rHunt(){
   if(R)x+=huntResultsHTML(h,R);
   // finds
   x+='<div class="m-lbl" style="margin-top:14px">📌 Finds <span class="r">places the check can\'t read</span></div>';
-  x+=(h.finds||[]).map(function(f){return'<div class="li" style="cursor:default">'+(f.img?imgHTML(f.img,'thumb'):'<div class="thumb">📌</div>')+'<div class="grow"><div class="t">'+huntMoney(huntPrice(f.price))+' · '+esc(f.src||huntSrc(f.url))+(f.cond?' · '+esc(f.cond):'')+'</div><div class="s">'+fmtDate(f.date)+(f.note?' · '+esc(f.note):'')+'</div></div>'+
+  x+=(h.finds||[]).map(function(f){return'<div class="li" style="cursor:default">'+(f.img?imgHTML(f.img,'thumb'):'<div class="thumb">📌</div>')+'<div class="grow"><div class="t">'+huntMoney(huntPrice(f.price))+' · '+esc(huntSrcName(f.src,f.url))+(f.cond?' · '+esc(f.cond):'')+'</div><div class="s">'+fmtDate(f.date)+(f.note?' · '+esc(f.note):'')+'</div></div>'+
     (f.url?'<button class="btn btn-g btn-sm" onclick="openLink(\''+esc(jsq(f.url))+'\',\'web\')">🔗</button>':'')+'<button class="btn btn-g btn-sm" onclick="huntFindEdit(\''+f.id+'\')">✏️</button></div>';}).join('')||'<div class="hint">None yet.</div>';
   x+='<div class="row" style="gap:6px;margin-top:6px"><button class="btn btn-s btn-sm" onclick="huntFindEdit()">📋 Log a find</button>'+
     '<button class="btn btn-s btn-sm" style="'+(aimed?'background:var(--good);color:#fff':'')+'" onclick="huntAim()">'+(aimed?'🎯 Shares land here (stop)':'📎 Share listings here')+'</button></div>';
@@ -5577,14 +5580,18 @@ function rHunt(){
   x+='</div>';
   var st=$('hv-b')?$('hv-b').scrollTop:0;openModal(x,1);var bb=$('hv-b');if(bb)bb.scrollTop=st;}
 function huntResultsHTML(h,R){
-  var rows=R.rows.filter(function(r){return(!HV.filt||r.ok)&&(!HV.mine||r.sizeHit);});
+  var noSize=!(parseFloat(h.size)>0),named=R.rows.filter(function(r){return!HV.filt||r.ok;}),inSize=named.filter(function(r){return r.sizeHit;});
+  var rows=(HV.mine&&!noSize)?inSize:named;
   var pmin=huntPrice(h.pmin),pmax=huntPrice(h.pmax);if(pmin||pmax)rows=rows.filter(function(r){return r.price==null||((!pmin||r.price>=pmin)&&(!pmax||r.price<=pmax));});
   var mi=function(r){var m=huntMiles(r.d);return m==null?(r.shop.ar==='SHIP'?9e4:9e3):m;},pr=function(r){return r.price==null?1e9:r.price;};
   rows.sort(HV.sort==='cheap'?function(a,b){return pr(a)-pr(b);}:HV.sort==='near'?function(a,b){return mi(a)-mi(b)||pr(a)-pr(b);}:function(a,b){return(b.avail-a.avail)||(mi(a)-mi(b))||(pr(a)-pr(b));});
   var chip=function(k,v,l){return'<button class="chip'+(HV[k]===v?' on':'')+'" onclick="HV.'+k+'='+JSON.stringify(v).replace(/"/g,'\'')+';L.hunt'+k.charAt(0).toUpperCase()+k.slice(1)+'=HV.'+k+';svL();rHunt()">'+l+'</button>';};
   var x='<div class="chips" style="margin-top:10px;flex-wrap:wrap">'+chip('sort','stock','In stock')+chip('sort','cheap','Cheapest')+chip('sort','near','Nearest')+'</div>'+
     '<div class="chips" style="flex-wrap:wrap">'+chip('mine',!HV.mine,HV.mine?'✓ Only size '+esc(h.size):'All sizes')+chip('filt',!HV.filt,HV.filt?'✓ Title filter':'Title filter off')+'</div>';
-  x+='<div class="hint">Searched “'+esc(R.q.join('” + “'))+'” · '+rows.length+' match'+(rows.length===1?'':'es')+(R.running?' so far':'')+'</div>';
+  if(noSize)x+='<div class="sec" style="padding:8px;border-color:var(--warn);margin-top:6px">👟 Add <b>your size</b> above to see who actually has it — showing every size for now.</div>';
+  x+='<div class="hint">Searched “'+esc(R.q.join('” + “'))+'” · '+(R.answered||0)+' shop'+(R.answered===1?'':'s')+' answered'+(R.blocked.length?', '+R.blocked.length+' couldn\'t be read':'')+(R.running?' (still checking)':'')+
+    '<br>'+R.rows.length+' product'+(R.rows.length===1?'':'s')+' found → '+named.length+' match the name'+(HV.filt?'':' (filter off)')+(noSize?'':' → '+inSize.length+' in size '+esc(h.size))+'</div>';
+  if(!R.running&&!R.answered)x+='<div class="sec" style="padding:8px;border-color:var(--bad);margin-top:6px">No shop could be read at all — the proxy isn\'t getting through. Settings → 🎯 Hunts → <b>Test</b>.</div>';
   x+=rows.slice(0,60).map(function(r){var m=huntMiles(r.d);
     return'<div class="li" onclick="openLink(\''+esc(jsq(r.url))+'\',\'web\')">'+(r.img?'<img class="thumb" src="'+esc(r.img)+'" referrerpolicy="no-referrer" loading="lazy">':'<div class="thumb">👟</div>')+
       '<div class="grow"><div class="t" style="white-space:normal">'+esc(r.title)+'</div><div class="s">'+esc(r.shop.n)+' · '+(m!=null?m.toFixed(m<10?1:0)+' mi':r.shop.ar==='SHIP'?'🚚 '+esc(r.shop.ship||'ships'):esc(r.shop.ar||''))+'</div>'+
@@ -5630,7 +5637,7 @@ function huntFindRestore(){var d=L.huntFindDraft;if(!d||Date.now()-d.at>6*36e5||
   openHunt(d.hid);huntFindEdit(d.fid||null,{restore:d});toast('📌 Picked up your unfinished find',2500);}
 function huntPasteUrl(){try{navigator.clipboard.readText().then(function(t){var sp=linkShareParse(t||'');if(!sp.url)return toast('Nothing to paste — long-press the box → Paste',3500);$('hf-url').value=sp.url;$('hf-src').value=huntSrc(sp.url);huntFindStash();},function(){toast('Long-press the box → Paste',3000);});}catch(e){toast('Long-press the box → Paste',3000);}}
 function huntFindSave(){var h=clone(S.hunts[HV.id]),F=window._HF;h.finds=h.finds||[];
-  var o={id:F.id||'f_'+gid(),url:$('hf-url').value.trim(),price:$('hf-price').value.trim(),cond:$('hf-cond').value,src:$('hf-src').value.trim()||huntSrc($('hf-url').value),note:$('hf-note').value.trim(),date:F.id?((h.finds.find(function(x){return x.id===F.id;})||{}).date||tod()):tod()};
+  var o={id:F.id||'f_'+gid(),url:$('hf-url').value.trim(),price:$('hf-price').value.trim(),cond:$('hf-cond').value,src:huntSrcName($('hf-src').value,$('hf-url').value),note:$('hf-note').value.trim(),date:F.id?((h.finds.find(function(x){return x.id===F.id;})||{}).date||tod()):tod()};
   if(!o.url&&!o.price)return toast('Add a link or a price');
   var i=h.finds.findIndex(function(x){return x.id===o.id;});if(i>=0)h.finds[i]=Object.assign(h.finds[i],o);else h.finds.push(o);
   var was=h.best?h.best.price:null;h.best=huntBest(h);put('hunts',h);closeModal(3);rHunt();
@@ -5651,7 +5658,7 @@ function huntFromShare(hid,raw){var sp=linkShareParse(raw);if(!sp.url)return fal
   window._HUNT_SHARED=1;setTimeout(huntFindRestore,400);return true;}
 
 
-function huntProxyTest(){var el=$('hp-res');if(el)el.textContent='Testing…';var d='soledoutjc.com',u='https://'+d+'/search/suggest.json?q=jordan&resources[type]=product&resources[limit]=1';
+function huntProxyTest(){/* uses _jsonGet's Shopify check */var el=$('hp-res');if(el)el.textContent='Testing…';var d='soledoutjc.com',u='https://'+d+'/search/suggest.json?q=jordan&resources[type]=product&resources[limit]=1';
   var fmts=['q','p','raw'],out=[];
   Promise.all(fmts.map(function(f){return _jsonGet(_proxUrl(u,f)).then(function(j){return f;},function(e){return null;});})).then(function(r){
     var ok=r.filter(Boolean);if(ok.length&&!/[=?]$/.test(_proxBase())){L.proxyFmt=ok[0];svL();}
