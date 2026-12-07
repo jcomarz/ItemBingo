@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.59';
+var APP_VERSION='v2.60';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases','hunts'];
 
 // ── utils ──
@@ -5514,10 +5514,14 @@ function huntSizesPass(h,R,id){
   return Promise.all([worker(),worker(),worker(),worker(),worker(),worker()]);
 }
 function huntApplyVariants(h,r,vs,cents){if(!vs.length)return;r.needVar=false;
-  var V=vs.map(function(v){var t=String(v.title||v.public_title||v.option1||'');return{t:t,used:/pre-?owned|used|\bvnds\b/i.test(t),avail:v.available!==false,price:cents&&typeof v.price==='number'?Math.round(v.price)/100:huntPrice(v.price)};});
+  // whatever follows the size in the option name is its condition: "11 LIGHTLY WORN", "9 (Pre-owned)", "10 No Box"
+  var V=vs.map(function(v){var t=String(v.title||v.public_title||v.option1||'');var lab=t.replace(/^\s*(US|UK|EU)?\s*\d+(\.\d+)?\s*[MWY]?\b/i,'').replace(/^[\s\/|,-]+/,'').replace(/[()]/g,'').trim();
+    if(/^\d/.test(lab)||/^(m|w|y|gs|men|women|mens|womens)$/i.test(lab))lab='';
+    return{t:t,lab:lab,used:/pre-?owned|used|worn|vnds|\bnds\b|no box|replacement box|b-?grade|defect|damaged|flaw/i.test(t),avail:v.available!==false,price:cents&&typeof v.price==='number'?Math.round(v.price)/100:huntPrice(v.price)};});
   if(h.cond==='new')V=V.filter(function(v){return!v.used;});else if(h.cond==='used')V=V.filter(function(v){return v.used;});
   var mine=V.filter(function(v){return huntSizeOK(h,v.t);}),ok=mine.filter(function(v){return v.avail&&v.price!=null;}).sort(function(a,b){return a.price-b.price;});
-  r.sizeHit=mine.length>0;r.avail=ok.length>0;r.used=ok.length?ok[0].used:false;
+  r.sizeHit=mine.length>0;r.avail=ok.length>0;r.used=ok.length?ok[0].used:false;r.cond=ok.length?(ok[0].lab||(ok[0].used?'pre-owned':'')):'';
+  r.opts=ok.map(function(v){return{price:v.price,lab:v.lab?v.lab.toLowerCase().replace(/^\w/,function(c){return c.toUpperCase();}):(v.used?'Pre-owned':'New'),used:v.used};});
   r.price=ok.length?ok[0].price:(mine[0]&&mine[0].price!=null?mine[0].price:null);
   var av=V.filter(function(v){return v.avail&&v.price!=null;});r.priceFrom=av.length?Math.min.apply(null,av.map(function(v){return v.price;})):r.priceFrom;
   r.sizes=V.filter(function(v){return v.avail;}).map(function(v){return v.t.replace(/\s*\(pre-?owned\)/i,' ♻').trim();}).slice(0,16);}
@@ -5532,7 +5536,7 @@ function huntRow(h,d,shop,p){var vs=p.variants||[];if(vs.length){var r0={d:d,sho
     sizes:vs.filter(function(v){return v.available;}).map(function(v){return String(v.title).split('/')[0].trim();}).slice(0,14)};}
 // cheapest confirmed in my size this run; best is the cheapest ever (catalog or logged find)
 function huntSettle(id){var h=S.hunts[id],R=HUNT_RES[id];if(!h||!R)return;var x=clone(h),cheap=null;
-  R.rows.forEach(function(r){if(r.ok&&r.avail&&r.price!=null&&(!cheap||r.price<cheap.price))cheap={price:r.price,shop:r.shop.n,date:tod(),url:r.url};});
+  R.rows.forEach(function(r){if(r.ok&&r.avail&&r.price!=null&&(!cheap||r.price<cheap.price))cheap={price:r.price,shop:r.shop.n+(r.used?' ('+(r.cond||'pre-owned').toLowerCase()+')':''),date:tod(),url:r.url};});
   var before=x.best?x.best.price:null;
   if(cheap&&(!x.catBest||cheap.price<x.catBest.price))x.catBest=cheap;
   x.lastRun=tod();x.lastCheap=cheap;x.best=huntBest(x);put('hunts',x);
@@ -5621,8 +5625,8 @@ function huntResultsHTML(h,R){
   x+=rows.slice(0,60).map(function(r){var m=huntMiles(r.d);
     return'<div class="li" onclick="openLink(\''+esc(jsq(r.url))+'\',\'web\')">'+(r.img?'<img class="thumb" src="'+esc(r.img)+'" referrerpolicy="no-referrer" loading="lazy">':'<div class="thumb">👟</div>')+
       '<div class="grow"><div class="t" style="white-space:normal">'+esc(r.title)+'</div><div class="s">'+esc(r.shop.n)+' · '+(m!=null?m.toFixed(m<10?1:0)+' mi':r.shop.ar==='SHIP'?'🚚 '+esc(r.shop.ship||'ships'):esc(r.shop.ar||''))+'</div>'+
-      '<div class="s" style="color:'+(r.avail?'var(--good)':'var(--inkFaint)')+'">'+(r.sizeHit?(r.avail?'✓ '+esc(h.size)+' in stock':esc(h.size)+' sold out'):r.needVar?(R.running?'checking sizes…':'sizes unknown — open to check'):(r.sizes.length?'no '+esc(h.size||'?')+' · has '+esc(r.sizes.join(', ')):'sold out'))+'</div></div>'+
-      '<div style="text-align:right">'+(r.sizeHit?'<b>'+huntMoney(r.price)+'</b>'+(r.used?'<div class="hint">pre-owned</div>':''):'<span class="hint">from</span> <b>'+huntMoney(r.priceFrom)+'</b>')+'<br><button class="btn btn-g btn-sm" title="Save as a find" onclick="event.stopPropagation();huntSaveRow(\''+esc(jsq(r.url))+'\','+(!r.sizeHit||r.price==null?'null':r.price)+',\''+esc(jsq(r.shop.n))+'\')">📌</button></div></div>';}).join('');
+      '<div class="s" style="color:'+(r.avail?'var(--good)':'var(--inkFaint)')+'">'+(r.sizeHit?(r.avail?'✓ '+esc(h.size)+' in stock'+((r.opts||[]).length>1||(r.opts||[]).some(function(o){return o.used;})?' · '+r.opts.slice(0,3).map(function(o){return esc(o.lab)+' '+huntMoney(o.price);}).join(' · '):''):esc(h.size)+' sold out'):r.needVar?(R.running?'checking sizes…':'sizes unknown — open to check'):(r.sizes.length?'no '+esc(h.size||'?')+' · has '+esc(r.sizes.join(', ')):'sold out'))+'</div></div>'+
+      '<div style="text-align:right">'+(r.sizeHit?'<b>'+huntMoney(r.price)+'</b>'+(r.used?'<div class="hint" style="color:var(--warn)">'+esc((r.cond||'pre-owned').toLowerCase())+'</div>':''):'<span class="hint">from</span> <b>'+huntMoney(r.priceFrom)+'</b>')+'<br><button class="btn btn-g btn-sm" title="Save as a find" onclick="event.stopPropagation();huntSaveRow(\''+esc(jsq(r.url))+'\','+(!r.sizeHit||r.price==null?'null':r.price)+',\''+esc(jsq(r.shop.n))+'\',\''+esc(jsq(r.used?(r.cond||'pre-owned'):''))+'\')">📌</button></div></div>';}).join('');
   if(!R.running&&R.blocked.length)x+='<details style="margin-top:6px"><summary class="hint">'+R.blocked.length+' shop'+(R.blocked.length===1?'':'s')+' couldn\'t be read — search them yourself</summary><div class="chips" style="flex-wrap:wrap">'+
     R.blocked.map(function(d){var s=huntDomains()[d];return'<button class="chip" onclick="openLink(\'https://'+d+'/search?q='+encodeURIComponent(huntQueries(h)[0]||'')+'\',\'web\')">'+esc(s?s.n:d)+'</button>';}).join('')+'</div></details>';
   return x;}
@@ -5639,8 +5643,8 @@ function huntElsewhereHTML(h){var q=huntQueries(h)[0]||h.name||'',full=h.sku||h.
 function copyText(t){try{navigator.clipboard.writeText(t).then(function(){toast('Copied “'+t+'”');},function(){prompt('Copy this',t);});}catch(e){prompt('Copy this',t);}}
 function huntAim(){var h=S.hunts[HV.id],t=linkTargetActive();if(t&&t.kind==='hunt'&&t.id===h.id){L.linkTarget=null;svL();return rHunt();}
   L.linkTarget={id:h.id,kind:'hunt',at:Date.now()};svL();toast('Share listing links to Spotted — they land on this hunt',4000);rHunt();}
-function huntSaveRow(url,price,shop){var h=clone(S.hunts[HV.id]);h.finds=h.finds||[];if(h.finds.some(function(f){return f.url===url;}))return toast('Already saved');
-  h.finds.push({id:'f_'+gid(),url:url,price:price==null?'':String(price),cond:'',src:shop,note:'',date:tod()});h.best=huntBest(h);put('hunts',h);rHunt();toast('📌 Saved');}
+function huntSaveRow(url,price,shop,cond){var h=clone(S.hunts[HV.id]);h.finds=h.finds||[];if(h.finds.some(function(f){return f.url===url;}))return toast('Already saved');
+  h.finds.push({id:'f_'+gid(),url:url,price:price==null?'':String(price),cond:cond?'used':'',src:shop,note:cond||'',date:tod()});h.best=huntBest(h);put('hunts',h);rHunt();toast('📌 Saved');}
 // log a find: paste URL · price · condition · note · source from the URL
 function huntFindEdit(fid,pre){_hvCap();var h=S.hunts[HV.id],f=fid?(h.finds||[]).find(function(x){return x.id===fid;}):null;pre=pre||{};
   window._HF={id:fid||'',url:f?f.url:(pre.url||''),price:f?f.price:'',cond:f?f.cond:(h.cond||''),note:f?f.note:(pre.note||''),src:f?f.src:(pre.url?huntSrc(pre.url):'')};
