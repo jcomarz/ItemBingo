@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.52';
+var APP_VERSION='v2.53';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -875,7 +875,8 @@ function productPrompt(itemName,catId){
   else if(c)p+='\n- Category: '+c.name+'.';
   if(itemName)p+='\n- The item is: '+itemName+'.';
   // applies even when a custom prompt is saved in Settings
-  p+='\n- If the item is footwear: a single shoe only — the RIGHT shoe — side profile, toe pointing RIGHT, heel left. Never show two shoes.';
+  p+='\n- If the item is footwear: a single shoe only — the RIGHT shoe — side profile, toe pointing RIGHT, heel left. Never show two shoes.'+
+    '\n- FIDELITY COMES FIRST: reproduce this exact shoe/item from the photo — same sole and midsole shape and height (wedges, platforms, chunky soles stay exactly as shown), same silhouette, panels, logos and lettering. Do NOT swap in a more common model or redraw logos/text you cannot read clearly. If the side view isn\'t visible, mirror or lightly rotate what IS visible instead of inventing hidden parts.';
   return p;
 }
 function aiProductShot(src,prompt,onProgress){
@@ -1468,6 +1469,7 @@ function studioHTML(){
   var h='<div class="studio">';
   if(v){
     h+='<div class="studio-prev'+(IM.prevWhite?' white':'')+'" id="st-prev"><img id="st-img" alt="">'+(IM.busy?'<div class="studio-busy"><div class="spin"></div><div id="st-busy">'+esc(IM.busy)+'</div></div>':'')+'</div>';
+    if(IM.vers.some(function(x){return/^AI shot/.test(x.label||'');}))h+='<div class="hint" style="margin:4px 0">🪄 AI shots can quietly change details (soles, logos). Your real photo stays saved as <b>Original</b>; once you have the StockX link, its photo is the most accurate.</div>';
     if(IM.vers.length>1)h+='<div class="ver-row">'+IM.vers.map(function(x,i){return'<button class="ver'+(i===IM.cur?' on':'')+'" onclick="IM.cur='+i+';rItem()"><img data-vi="'+i+'"><small>'+esc(x.label)+'</small></button>';}).join('')+'</div>';
     h+='<div class="tools">'+
       '<button class="btn btn-p" onclick="studioRun(\'shot\')">🪄 AI product shot</button>'+
@@ -1484,7 +1486,7 @@ function studioHTML(){
     h+='<div class="row" style="margin-top:6px;justify-content:space-between"><span class="hint">Replace:</span>'+
       '<button class="btn btn-g btn-sm" onclick="studioPick(\'cam\')">📷</button><button class="btn btn-g btn-sm" onclick="studioPick(\'gal\')">🖼</button><button class="btn btn-g btn-sm" onclick="studioPick(\'url\')">🔗</button><button class="btn btn-g btn-sm" onclick="studioPick(\'paste\')">📋</button>'+
       '<button class="btn btn-g btn-sm" onclick="IM.prevWhite=!IM.prevWhite;rItem()">'+(IM.prevWhite?'▦ grid':'⬜ white')+'</button>'+
-      (IM.vers.length>1?'<button class="btn btn-g btn-sm" style="color:var(--bad)" onclick="IM.vers.splice(IM.cur,1);IM.cur=Math.max(0,IM.cur-1);rItem()">🗑 version</button>':'')+'</div>';
+      (IM.vers.length>1?'<button class="btn btn-g btn-sm" style="color:var(--bad)" onclick="studioDelVer()">🗑 version</button>':'')+'</div>';
   }else{
     h+='<div class="m-lbl" style="margin-top:2px">Photo</div><div class="src-row">'+
       '<button class="btn btn-s" onclick="studioPick(\'cam\')"><span>📷</span>Camera</button><button class="btn btn-s" onclick="studioPick(\'gal\')"><span>🖼</span>Gallery</button>'+
@@ -1528,6 +1530,9 @@ function studioRun(kind){
   });
 }
 function studioTouch(){_imCap();studioCur(function(src){if(src)openTouchUp(src,function(d){studioAdd(d,'Touch-up');});});}
+function studioDelVer(){var v=IM.vers[IM.cur];if(!v)return;
+  if(!/^(AI shot|StockX)/.test(v.label||'')&&!confirm('This is your real photo — the only true picture of what you saw (AI shots can change details). Delete it anyway?'))return;
+  IM.vers.splice(IM.cur,1);IM.cur=Math.max(0,IM.cur-1);rItem();}
 function studioShare(){_imCap();studioOrig(function(src){if(src)shareToAIApp(src,productPrompt(IM.f.name,IM.f.cat));});}
 function studioSticker(){
   if(IM.stickerPrev&&IM.stickerPrev.i===IM.cur){IM.stickerPrev=null;return rItem();}
@@ -1574,9 +1579,11 @@ function saveItem(quiet){
   var srcV=IM.vers.find(function(x){return x.src;})||null;
   if(v.k)f.img=v.k;else tasks.push(tidyMaybe(v.d).then(function(t){return resizeData(t,800,'webp',0.88);}).then(function(d){f.img=imgSave(d);}));
   // keep the untouched photo as "orig" (small) so you can redo the clean-up later
-  if(L.keepOrig&&srcV&&srcV!==v&&srcV.d)tasks.push(resizeData(srcV.d,1000,'jpeg',0.82).then(function(d){f.orig=imgSave(d);}));
-  else if(!srcV&&IM.vers.some(function(x){return x.k&&x.k===oldOrig;}))f.orig=oldOrig;
-  else if(srcV===v||!L.keepOrig)f.orig='';
+  // your real photo is never thrown away: if the picture you keep isn't it, it stays on as "Original"
+  var realV=srcV||IM.vers.find(function(x){return x.label==='Original'||x.label==='Photo';})||IM.vers.find(function(x){return!/^(AI shot|StockX)/.test(x.label||'');});
+  if(realV&&realV!==v){if(realV.k)f.orig=realV.k;else if(realV.d)tasks.push(resizeData(realV.d,1000,'jpeg',0.82).then(function(d){f.orig=imgSave(d);}));}
+  else if(!realV&&IM.vers.some(function(x){return x.k&&x.k===oldOrig;}))f.orig=oldOrig;
+  else f.orig='';
   return Promise.all(tasks).then(finish).catch(function(e){myIM.saving=false;if(!quiet)alert('Save failed: '+e.message);});
 }
 // drafts autosave (and sync) when you switch away from the app, and every 20s while editing — pick up on any device from the tray
