@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.51';
+var APP_VERSION='v2.52';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases'];
 
 // ── utils ──
@@ -1478,8 +1478,9 @@ function studioHTML(){
       '<button class="btn btn-s btn-sm" onclick="imFull()">⛶ Circle to Search</button>'+
       '<button class="btn btn-s btn-sm" onclick="imStockx()">🔎 StockX</button>'+
       '<button class="btn btn-s btn-sm" onclick="imPaste()">📋 Paste link</button>'+
+      '<button class="btn btn-s btn-sm" onclick="imLensShot()">📸 Lens screenshot</button>'+
       '<button class="btn btn-s btn-sm" id="im-ai" onclick="imAI()">🤖 AI name</button></div>'+
-      '<div class="hint" style="margin-top:3px">“'+esc(lensWord())+'” is copied for Lens\'s search box.'+(IM.draft?' A link you share back to Spotted lands on this draft.':' Copy the StockX link, then tap 📋.')+'</div>';
+      '<div class="hint" style="margin-top:3px">📸 Screenshot Lens\'s AI Overview (“appears to be a … in the … colorway”), come back, tap 📸 and pick it — the name &amp; style code fill in. “'+esc(lensWord())+'” is copied for Lens\'s search box.'+(IM.draft?' A link you share back to Spotted lands on this draft.':' Copy the StockX link, then tap 📋.')+'</div>';
     h+='<div class="row" style="margin-top:6px;justify-content:space-between"><span class="hint">Replace:</span>'+
       '<button class="btn btn-g btn-sm" onclick="studioPick(\'cam\')">📷</button><button class="btn btn-g btn-sm" onclick="studioPick(\'gal\')">🖼</button><button class="btn btn-g btn-sm" onclick="studioPick(\'url\')">🔗</button><button class="btn btn-g btn-sm" onclick="studioPick(\'paste\')">📋</button>'+
       '<button class="btn btn-g btn-sm" onclick="IM.prevWhite=!IM.prevWhite;rItem()">'+(IM.prevWhite?'▦ grid':'⬜ white')+'</button>'+
@@ -4207,6 +4208,7 @@ function rBidReview(){
       '<div class="row" style="gap:4px;margin-top:3px"><input class="m-in" id="bid-n'+i+'" style="flex:1;min-width:0;padding:7px 8px;font-size:13px" placeholder="Not found — try 🔍 Lens" value="'+esc(w.name)+'">'+
       '<button class="icon-btn" title="Open this photo in Google Lens, then share the StockX result back" onclick="bidLens('+i+')">🔍</button>'+
       '<button class="icon-btn" title="Paste a copied StockX link or share text into this one" onclick="bidPasteRow('+i+')">📋</button>'+
+      '<button class="icon-btn" title="Read a Google Lens screenshot for this one" onclick="bidLensShot('+i+')">📸</button>'+
       '<button class="icon-btn" title="Find on StockX, then Share → Spotted to link it here" onclick="_bidCap();bidFindOnStockx(\''+w.id+'\',$(\'bid-n'+i+'\').value)">🔎</button></div>'+
       (w.r.link?'<div class="hint" style="margin-top:3px;color:#16a34a">🔗 Linked to StockX — its photo will be used</div>':'')+
       bidDupHTML(w,i)+
@@ -5095,25 +5097,30 @@ function lensParse(text){
 }
 var LENS_SYS='You read a phone screenshot of a Google Lens / Google search result about a product (usually sneakers). Return ONLY JSON: {"name":"brand + model + colorway as one title, e.g. New Balance 2002R Steel Lead Orca","colorway":"","style_code":""}. Prefer the AI Overview sentence; use "" when unknown.';
 function caseShot(){_csCap();var cid=CS.id;pickPhoto('gal',function(d){caseReadShot(cid,d);});}
-function caseReadShot(cid,d){
+// read a Google Lens screenshot → {name, colorway, sku}; cb only fires when a name was found
+function lensRead(d,cb){
   toast('📸 Reading the screenshot…',2500);
-  var done=function(r,how){r=r||{};var nm=(r.name||'').trim();
-    if(!nm)return toast('Couldn\'t find a product name in that screenshot — make sure the AI Overview line is on screen',5000);
-    var note=['📸 Google Lens',r.colorway?'colorway: '+r.colorway:'',r.sku?'style code '+r.sku:''].filter(Boolean).join(' · ');
-    var o=caseAddOpt(cid,{name:nm,src:'lens',note:note});if(o&&r.sku){var c=clone(S.cases[cid]);c.opts.forEach(function(x){if(x.id===o.id)x.sku=r.sku;});put('cases',c);}
-    var c2=S.cases[cid];if(c2&&!c2.title){c2=clone(c2);c2.title=nm;put('cases',c2);}
-    if(CS&&CS.id===cid&&$('cs-b'))rCase();toast('📸 Added: '+nm+(r.sku?' ('+r.sku+')':''),3500);};
+  var done=function(r){r=r||{};if(!(r.name||'').trim())return toast('Couldn\'t find a product name in that screenshot — make sure the AI Overview line is on screen',5000);r.name=r.name.trim();cb(r);};
   var viaAI=function(img,text){var prov=idProvider();if(!prov)return done(lensParse(text||''));
     (prov==='claude'?_claudeID:_geminiID)(LENS_SYS,text?'Screenshot text:\n'+text.slice(0,3000):'Read this screenshot.',img?[img]:null,function(e,txt){
       if(e)return done(lensParse(text||''));var j={};try{j=JSON.parse((/\{[\s\S]*\}/.exec(txt)||['{}'])[0]);}catch(x){}
-      done({name:j.name||'',colorway:j.colorway||'',sku:String(j.style_code||'').toUpperCase()},'ai');},{noSearch:true});};
+      done({name:j.name||'',colorway:j.colorway||'',sku:String(j.style_code||'').toUpperCase()});},{noSearch:true,timeout:25000});};
   resizeData(d,1600,'jpeg',0.9).then(function(img){
     if(!visionKey())return viaAI(img,'');
     _visCount();
-    return visionAnnotate(img,[{type:'TEXT_DETECTION',maxResults:1}]).then(function(r){var text=((r.textAnnotations||[])[0]||{}).description||'';
-      var p=lensParse(text);if(p.name)return done(p,'ocr');viaAI(null,text);
+    return _tmo(visionAnnotate(img,[{type:'TEXT_DETECTION',maxResults:1}]),20000,'Vision').then(function(r){var text=((r.textAnnotations||[])[0]||{}).description||'';
+      var p=lensParse(text);if(p.name)return done(p);viaAI(null,text);
     }).catch(function(){viaAI(img,'');});
   });
+}
+function lensNote(r){return['📸 Google Lens',r.colorway?'colorway: '+r.colorway:'',r.sku?'style code '+r.sku:''].filter(Boolean).join(' · ');}
+function caseReadShot(cid,d){
+  lensRead(d,function(r){done(r);});
+  function done(r,how){r=r||{};var nm=(r.name||'').trim();
+    var note=['📸 Google Lens',r.colorway?'colorway: '+r.colorway:'',r.sku?'style code '+r.sku:''].filter(Boolean).join(' · ');
+    var o=caseAddOpt(cid,{name:nm,src:'lens',note:note});if(o&&r.sku){var c=clone(S.cases[cid]);c.opts.forEach(function(x){if(x.id===o.id)x.sku=r.sku;});put('cases',c);}
+    var c2=S.cases[cid];if(c2&&!c2.title){c2=clone(c2);c2.title=nm;put('cases',c2);}
+    if(CS&&CS.id===cid&&$('cs-b'))rCase();toast('📸 Added: '+nm+(r.sku?' ('+r.sku+')':''),3500);}
 }
 // 🔎 on one option: search StockX (style code beats the name), and the link you share back lands on THAT option
 function caseOptStockx(oid){_csCap();var c=_cs(),o=c&&c.opts.find(function(x){return x.id===oid;});if(!o)return;
@@ -5295,11 +5302,11 @@ function imFull(){_imPhoto(function(data){_imTarget().then(function(){lensCopyWo
   var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:9999;background:#000;display:flex;align-items:center;justify-content:center';
   ov.innerHTML='<div style="position:absolute;top:0;left:0;right:0;padding:12px 14px;display:flex;align-items:center;gap:10px;color:#fff;font-size:13px;background:linear-gradient(#000c,#0000)"><span style="flex:1">Circle to Search → tap <b>'+esc(lensWord())+'</b> (copied) → a result → <b>Share → Spotted</b>.</span><button style="background:#fff;color:#000;border:0;border-radius:8px;padding:6px 12px;font-weight:700" onclick="this.parentNode.parentNode.remove()">✕</button></div>';
   var im=new Image();im.src=data;im.style.cssText='max-width:100%;max-height:100%;object-fit:contain';ov.appendChild(im);document.body.appendChild(ov);});});}
-function imStockx(){_imCap();var q=(IM.f.name||'').replace(/❓/g,'').trim();
+function imStockx(){_imCap();var q=(IM.f.sku||IM.f.name||'').replace(/❓/g,'').replace(/\//g,' ').trim();
   _imTarget().then(function(){toast(IM&&IM.draft?'Find it → Share → Spotted. It lands back on this draft.':'Find it → Share → Copy link, then tap 📋 here.',5000);
     openLink('https://stockx.com/search'+(q?'?s='+encodeURIComponent(q):''),'web');});}
 function imApplyLink(url,name){if(!IM)return;_imCap();var f=IM.f;
-  if(name){f.name=name;delete f.mystery;}var ls=itemLinks(f);if(!ls.some(function(l){return l.url===url;}))ls.push({url:url});f.links=ls;delete f.link;rItem();
+  if(name){f.name=name;var ne=$('im-name');if(ne)ne.value=name;delete f.mystery;}var ls=itemLinks(f);if(!ls.some(function(l){return l.url===url;}))ls.push({url:url});f.links=ls;delete f.link;rItem();
   if(/stockx\.com\//.test(url)){studioBusy('Getting the StockX photo…');stockxFetchImage(url,name).then(function(d){return resizeData(d,1000,'png');})
     .then(function(d){if(!IM)return;IM.busy=null;studioAdd(d,'StockX');if(IM.draft)saveItem(true);}).catch(function(){if(IM){IM.busy=null;rItem();}});}
   else if(IM.draft)saveItem(true);}
@@ -5312,7 +5319,7 @@ function imAI(){var b=$('im-ai');if(b){b.disabled=true;b.textContent='🤖 …';
     if(visionKey())return wmIdentify(d);var prov=idProvider();if(!prov)throw new Error('Add a Vision or Gemini key in Settings');
     return new Promise(function(res,rej){(prov==='claude'?_claudeID:_geminiID)(BID_SYS,'Identify this 1 photo. Return exactly 1 object.',[d],function(e,txt){if(e)return rej(e);try{res(_bidParse(txt)[0]||{});}catch(x){rej(x);}});});
   }).then(function(r){if(!IM)return;var nm=String(r&&r.name||'').replace(/❓/g,'').trim();if(!nm){toast('AI couldn\'t name it — try 🔍 Lens',3500);return rItem();}
-    if(r.link)imApplyLink(r.link,nm);else{IM.f.name=nm;delete IM.f.mystery;rItem();if(IM.draft)saveItem(true);}
+    if(r.link)imApplyLink(r.link,nm);else{IM.f.name=nm;var ne=$('im-name');if(ne)ne.value=nm;delete IM.f.mystery;rItem();if(IM.draft)saveItem(true);}
     toast('🤖 '+nm+(r.confidence!=null?' ('+Math.round(r.confidence*100)+'%)':'')+((r.alts||[]).length?' · or: '+r.alts.slice(0,2).join(' / '):''),6000);
   }).catch(function(e){toast('🤖 '+String(e&&e.message||e).replace(/^KEYTYPE: /,'').slice(0,140),5000);if(IM)rItem();});});}
 
@@ -5335,6 +5342,17 @@ function appUpdateNow(){try{_svNow();}catch(e){}
   if(!('caches' in window))return go();
   caches.keys().then(function(ks){return Promise.all(ks.filter(function(k){return/^ib-v/.test(k);}).map(function(k){return caches.delete(k);}));})
     .then(function(){return navigator.serviceWorker&&navigator.serviceWorker.getRegistration?navigator.serviceWorker.getRegistration():null;}).then(function(r){if(r)return r.update();}).then(go,go);}
+
+
+function imLensShot(){_imCap();var me=IM;pickPhoto('gal',function(d){lensRead(d,function(r){if(!IM||IM!==me)return;_imCap();var f=IM.f;
+  f.name=r.name;var ne=$('im-name');if(ne)ne.value=r.name;delete f.mystery;if(r.sku)f.sku=r.sku;var n=lensNote(r);if((f.notes||'').indexOf(n)<0)f.notes=(f.notes?f.notes+'\n':'')+n;
+  rItem();if(IM.draft)saveItem(true);toast('📸 '+r.name+(r.sku?' · '+r.sku:'')+' — tap 🔎 StockX to find it',4500);});});}
+// 📸 on an Identify review row
+function bidLensShot(i){_bidCap();var w=BIDR&&BIDR.rows[i];if(!w)return;var id=w.id;
+  pickPhoto('gal',function(d){lensRead(d,function(r){var row=BIDR&&BIDR.rows.find(function(x){return x.id===id;});
+    var cur=S.tray[id];if(cur){var x=clone(cur);x.idRes=x.idRes||{};x.idRes.name=r.name;x.idRes.sku=r.sku||'';x.idRes.confidence=0.95;x.idRes.why=lensNote(r);x.idRes.alts=[];put('tray',x);}
+    if(row){row.name=r.name;row.r=row.r||{};row.r.sku=r.sku||'';row.r.confidence=0.95;row.r.alts=[];rBidReview();}
+    toast('📸 '+r.name+(r.sku?' · '+r.sku:''),3500);});});}
 
 // ════════════ START — runs last, after every module above has set up its variables ════════════
 (function(){
