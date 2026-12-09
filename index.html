@@ -307,7 +307,7 @@ textarea.m-in{min-height:64px;resize:vertical}
 //  (inside the same rooms/$room node the journal uses, so the journal's
 //   existing rules already allow it and nothing collides with rooms/<room>/data)
 // ════════════════════════════════════════════════════════════════
-var APP_VERSION='v2.62';
+var APP_VERSION='v2.63';
 var COLLS=['people','categories','items','sightings','places','cards','meta','stamps','folders','refs','tray','cases','hunts'];
 
 // ── utils ──
@@ -5114,14 +5114,26 @@ function caseSolveGo(){
 // ── 📸 Lens screenshot → option: reads Google's "This appears to be a … in the … colorway (style code …)" line ──
 function lensParse(text){
   var t=String(text||'').replace(/\s+/g,' ').replace(/[“”]/g,'"').replace(/[‘’]/g,"'");
-  var sku=(/(?:style code|style #|style no\.?|sku|product code)[:\s]*\(?\s*([A-Z0-9]{2,}[A-Z0-9\-]{2,14})/i.exec(t)||[])[1]||'';
-  var m=/(?:appears to be|looks like|this is|it'?s|identified as)\s+(?:an?\s+|the\s+)?(?:pair of\s+)?(.{3,80}?)\s*(?:sneakers?|shoes?|trainers?|running shoes?|basketball shoes?|boots?|slides?|clogs?)?,?\s+in\s+(?:the|a|an)\s+["']?(.{2,60}?)["']?\s+(?:colou?rway|color|colou?r scheme)/i.exec(t);
-  var name='',model='',cw='';
-  if(m){model=m[1].replace(/\s+(sneaker|shoe)s?$/i,'').trim();cw=m[2].trim();name=model+' '+cw;}
-  else{var m2=/(?:appears to be|looks like|identified as)\s+(?:an?\s+|the\s+)?(.{3,90}?)(?:[,.(]|\s+with\s|\s+featuring\s)/i.exec(t);if(m2){model=m2[1].replace(/\s+(sneaker|shoe)s?$/i,'').trim();name=model;}}
-  return{name:name.replace(/\s+/g,' ').trim(),model:model,colorway:cw,sku:sku.toUpperCase()};
+  var sku=(/(?:style code|style #|style no\.?|sku|product code|product id|item (?:no\.?|#|number)|article (?:no\.?|number))[:\s#]*\(?\s*([A-Z0-9]{2,}[A-Z0-9\-]{2,14})/i.exec(t)||[])[1]||'';
+  var m=/(?:appears to be|looks like|this is|it'?s|identified as)\s+(?:an?\s+|the\s+)?(?:pair of\s+)?(.{3,140}?)\s*(?:sneakers?|shoes?|trainers?|running shoes?|basketball shoes?|boots?|slides?|clogs?)?,?\s+in\s+(?:the|a|an)\s+["']?(.{2,60}?)["']?\s+(?:colou?rway|color|colou?r scheme)/i.exec(t);
+  var name='',model='',cw='',brand='',rest='';
+  if(m){model=m[1].replace(/\s+(sneaker|shoe)s?$/i,'').trim();cw=m[2].trim();rest=t.slice(m.index+m[0].length);}
+  else{
+    // stop before " in <colour> by", " by Brand", "(Product ID…", ", " / ". " — but KEEP parentheses inside the name, e.g. "(Yu-Gi-Oh!)"
+    var m2=/(?:appears to be|looks like|identified as)\s+(?:an?\s+|the\s+)?(?:pair of\s+)?(.{3,160}?)(?=\s+in\s+(?:the\s+)?[A-Za-z\/ &-]{2,40}?\s+(?:colou?rway\s+|colou?r\s+)?(?:by|from)\s|\s+(?:by|from)\s+[A-Z]|\s*\((?:product|style|sku|item|model)\b|[,;]\s|\.\s|\.$|\s+with\s|\s+featuring\s|\s+that\s|$)/i.exec(t);
+    if(m2){model=m2[1].replace(/\s+(sneaker|shoe)s?$/i,'').trim();rest=t.slice(m2.index+m2[0].length);
+      var c2=/^\s+in\s+(?:the\s+)?([A-Za-z\/ &-]{2,40}?)\s+(?:colou?rway\s+|colou?r\s+)?(?:by|from)\s/i.exec(rest);if(c2)cw=c2[1].trim();}
+  }
+  var b=/^\s*(?:in\s+(?:the\s+)?[A-Za-z\/ &-]{2,40}?\s+(?:colou?rway\s+|colou?r\s+)?)?(?:from|by)\s+([A-Z0-9][\w&'.\-]*(?:\s+(?:[A-Z0-9][\w&'.\-]*|&|x)){0,3})/.exec(rest);
+  if(b)brand=b[1].replace(/\s+(?:Product|Style|SKU|It|This|The|Its|They)$/,'').replace(/[.,'\-]+$/,'').trim();
+  name=model;
+  if(brand&&name.toLowerCase().indexOf(brand.split(' ')[0].toLowerCase())<0)name=brand+' '+name;
+  if(m&&cw)name+=' '+cw;
+  // unbalanced "(" left at the end (OCR cut-off) → drop it
+  if((name.match(/\(/g)||[]).length>(name.match(/\)/g)||[]).length)name=name.replace(/\s*\([^)]*$/,'');
+  return{name:name.replace(/\s+/g,' ').trim(),model:model,colorway:cw,brand:brand,sku:sku.toUpperCase()};
 }
-var LENS_SYS='You read a phone screenshot of a Google Lens / Google search result about a product (usually sneakers). Return ONLY JSON: {"name":"brand + model + colorway as one title, e.g. New Balance 2002R Steel Lead Orca","colorway":"","style_code":""}. Prefer the AI Overview sentence; use "" when unknown.';
+var LENS_SYS='You read a phone screenshot of a Google Lens / Google search result about a product (usually sneakers). Return ONLY JSON: {"name":"the FULL product title as one string: the brand (the \'by BRAND\' / \'from BRAND\' part, put first) + the complete product name exactly as written INCLUDING anything in parentheses + the colorway when it says \'in the … colorway\'. e.g. New Balance 2002R Steel Lead Orca, or UNIQLO US MANGA UT SHUEISHA 100th UT Graphic T-Shirt (Yu-Gi-Oh!)","colorway":"","style_code":"style code / product ID / SKU if shown"}. Prefer the AI Overview sentence; never shorten the name; use "" when unknown.';
 function caseShot(){_csCap();var cid=CS.id;pickPhoto('gal',function(d){caseReadShot(cid,d);});}
 // read a Google Lens screenshot → {name, colorway, sku}; cb only fires when a name was found
 function lensRead(d,cb){
